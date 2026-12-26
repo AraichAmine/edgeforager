@@ -101,6 +101,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         "style.css",
         "app.js",
         "activity.js",
+        "swarm.js",
         "timeline.js",
         "reports.js",
         "validation.js",

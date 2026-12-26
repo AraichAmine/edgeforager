@@ -245,28 +245,7 @@ fn latest(path: PathBuf) -> V {
         .unwrap_or_default()
 }
 fn activity() -> Result<V> {
-    let mut scans = 0;
-    let mut study = false;
-    let mut collecting = false;
-    for p in fs::read_dir(state().join("activity"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        if let Ok(f) = fs::File::open(p.path())
-            && matches!(f.try_lock_shared(), Err(fs::TryLockError::WouldBlock))
-        {
-            let name = p.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with("collect-") {
-                collecting = true
-            } else if name.starts_with("study-") {
-                study = true
-            } else {
-                scans += 1
-            }
-        }
-    }
+    let active = crate::activity::snapshot(&state().join("activity"))?;
     let times = [
         "cards",
         "delivery",
@@ -288,7 +267,8 @@ fn activity() -> Result<V> {
     });
     let preview = *PREVIEW.lock().unwrap();
     Ok(
-        json!({"preview":preview,"scans":scans,"study":study,"collecting":collecting,"revision":digest(format!("{times:?}{preview:?}")),
+        json!({"preview":preview,"scans":active.scans,"study":active.study,"collecting":active.collectors > 0,
+        "collectors":active.collectors,"jobs":active.jobs,"revision":digest(format!("{times:?}{preview:?}")),
         "research":crate::control::status()?}),
     )
 }
@@ -758,11 +738,14 @@ fn route(
             concat!(
                 include_str!("web/style.css"),
                 "\n",
-                include_str!("web/findings.css")
+                include_str!("web/findings.css"),
+                "\n",
+                include_str!("web/swarm.css")
             )
             .as_bytes(),
         ),
         "/validation.js" => Reply::asset("text/javascript", include_bytes!("web/validation.js")),
+        "/swarm.js" => Reply::asset("text/javascript", include_bytes!("web/swarm.js")),
         "/activity.js" => Reply::asset("text/javascript", include_bytes!("web/activity.js")),
         "/research-status.js" => {
             Reply::asset("text/javascript", include_bytes!("web/research-status.js"))

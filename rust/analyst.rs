@@ -6,6 +6,7 @@ mod resources;
 mod sandbox;
 mod trace;
 mod triage;
+use crate::activity::Marker;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 pub use guest::worker;
@@ -162,9 +163,16 @@ impl Study {
         let sb = Sandbox::validator()?;
         sb.stage(&inputs)?;
         let remaining = timeout.saturating_sub(start.elapsed().as_secs());
-        sb.turn(&self.0, prompt, "validator", remaining, false)
+        sb.turn(&self.0, prompt, "validator", remaining, false, None)
     }
-    pub fn turn(&self, dir: &Path, prompt: &str, timeout: u64, automatic: bool) -> Result<V> {
+    pub fn turn(
+        &self,
+        dir: &Path,
+        prompt: &str,
+        timeout: u64,
+        automatic: bool,
+        active: &mut Marker,
+    ) -> Result<V> {
         let start = Instant::now();
         self.0.check()?;
         ensure!(timeout > 0, "No research time remaining");
@@ -205,7 +213,14 @@ impl Study {
         } else {
             format!("{prompt}\n{HELPER}")
         };
-        let raw = sb.turn(&self.0, &prompt, "research", timeout - elapsed, false)?;
+        let raw = sb.turn(
+            &self.0,
+            &prompt,
+            "research",
+            timeout - elapsed,
+            false,
+            Some(active),
+        )?;
         let text = raw["text"].as_str().context("Missing research result")?;
         ensure!(!text.trim().is_empty(), "Empty research result");
         Ok(
@@ -273,16 +288,28 @@ impl Analyst {
         *self.1.borrow_mut() = Some((q.to_owned(), hints.clone()));
         Ok(hints)
     }
-    pub fn analyze(&self, input: &V, live_decision: bool, verify: bool) -> Result<V> {
+    pub fn analyze(
+        &self,
+        input: &V,
+        live_decision: bool,
+        verify: bool,
+        active: Option<&mut Marker>,
+    ) -> Result<V> {
         self.0.check()?;
-        let result = analyze_with(&self.0, input, live_decision, verify);
+        let result = analyze_with(&self.0, input, live_decision, verify, active);
         // A resource stop can cause a secondary HTTP error in the relay.
         self.0.check()?;
         result
     }
 }
 
-fn analyze_with(manager: &Model, input: &V, live_decision: bool, verify: bool) -> Result<V> {
+fn analyze_with(
+    manager: &Model,
+    input: &V,
+    live_decision: bool,
+    verify: bool,
+    active: Option<&mut Marker>,
+) -> Result<V> {
     let bundle = &input["bundle"];
     let asset = bundle["asset_class"].as_str().unwrap_or("crypto");
     let temp = tempfile::tempdir()?;
@@ -371,7 +398,7 @@ REVIEW means worth human investigation, never permission to trade. It requires p
     } else {
         180
     };
-    let mut result = sb.turn(manager, &prompt, "analyst", timeout, verify)?;
+    let mut result = sb.turn(manager, &prompt, "analyst", timeout, verify, active)?;
     result["trace"]["triage"] = triage;
     result["trace"]["triaged_utc"] = json!(triaged.to_rfc3339());
     Ok(result)

@@ -1,0 +1,130 @@
+"use strict";
+
+// Studies run one contributor at a time. Only a posted board advances the
+// counter. The independent reviewer gets a separate turn after all rounds.
+function studyRows(job) {
+  const { agents, rounds, completed, phase } = job || {};
+  if (!Number.isInteger(agents) || agents < 1 || agents > 6 ||
+      !Number.isInteger(rounds) || rounds < 1 || rounds > 3 ||
+      !Number.isInteger(completed) || completed < 0 || completed > agents * rounds)
+    return { rows: [{ name: "Study", state: "Working" }] };
+
+  const round = Math.min(rounds, 1 + Math.floor(completed / agents));
+  const done = completed - (round - 1) * agents;
+  const rows = [];
+  if (phase === "preparing") rows.push({ name: "Study setup", state: "Working" });
+  for (let i = 0; i < agents; i++) {
+    const state = i < done ? "Done" : phase === "turn" && i === done ? "Working" : "Waiting";
+    const name = "Agent " + (i + 1);
+    if (state === "Working" && job.helper) {
+      rows.push({ name, state: "Waiting" });
+      rows.push({ name: "Helper " + job.helper, detail: "For " + name, state: "Working" });
+    } else rows.push({ name, state });
+  }
+  if (phase === "saving") rows.push({ name: "Saving report", state: "Working" });
+  else rows.push({ name: "Reviewer", state: phase === "review" ? "Working" : "Waiting" });
+  return { rows, progress: "Round " + round + " of " + rounds + " · " + done + " of " + agents + " done" };
+}
+
+function swarmGroups(activity, roster) {
+  const jobs = activity.jobs || [];
+  const collectors = [], scans = [];
+  const feeds = {
+    stocks: "Stock quotes", commodities: "Commodities", crypto: "Base quotes",
+    "prediction-markets": "Prediction markets", all: "Multiple markets",
+    depth: "Order books", burst: "Base follow-up",
+  };
+  const phases = {
+    preparing: "Scan setup", analyst: "Analyst", verifier: "Verifier",
+    finishing: "Final checks", prices: "Price monitor",
+  };
+  for (const job of jobs) {
+    if (job.kind === "collect") collectors.push({ name: feeds[job.task] || "Public data", state: "Working" });
+    if (job.kind === "scan") scans.push({
+      name: job.helper ? "Analyst helper " + job.helper : phases[job.phase] || "Market scan",
+      state: "Working",
+      detail: roster.find(m => m.id === job.mandate)?.name,
+    });
+  }
+  // Older workers hold empty markers. Preserve their activity without
+  // guessing which particular agent or stage is running.
+  while (collectors.length < (activity.collectors ?? Number(activity.collecting)))
+    collectors.push({ name: "Public data", state: "Working" });
+  while (scans.length < activity.scans) scans.push({ name: "Market scan", state: "Working" });
+  if (activity.research.validating) scans.push({ name: "Historical test", state: "Working" });
+  return {
+    collect: { rows: collectors, idle: "Fetches public quotes, news and order books." },
+    study: activity.study ? studyRows(jobs.find(j => j.kind === "study"))
+      : { rows: [], idle: "Agents study saved evidence in turns. A reviewer then checks their conclusions." },
+    scan: { rows: scans, idle: "Checks prices, analyses snapshots, verifies findings and runs historical tests." },
+  };
+}
+
+function agentMap(root) {
+  const feed = root.querySelector("#swarm-feed");
+  const canvas = root.querySelector(".swarm-canvas");
+  const counter = root.querySelector("#swarm-count");
+  const filters = root.querySelectorAll("button");
+  let workingOnly = false, groups, previous;
+  filters.forEach((button, index) => {
+    button.onclick = () => {
+      workingOnly = index === 1;
+      filters.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+      if (groups) draw();
+    };
+  });
+
+  function add(parent, text, cls) {
+    const el = document.createElement("span");
+    el.className = cls;
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+
+  function draw() {
+    let total = 0;
+    const visible = [];
+    for (const [key, group] of Object.entries(groups)) {
+      const branch = root.querySelector("#swarm-" + key);
+      const active = group.rows.filter(r => r.state === "Working");
+      const count = active.length;
+      total += count;
+      branch.hidden = workingOnly && !count;
+      if (!branch.hidden) visible.push(branch);
+      // Keep manual disclosure choices and keyboard focus through refreshes.
+      if (count && (!branch.classList.contains("busy") || branch.dataset.filtered !== String(workingOnly)))
+        branch.open = true;
+      if (!count && branch.classList.contains("busy")) branch.open = false;
+      branch.dataset.filtered = String(workingOnly);
+      branch.classList.toggle("busy", !!count);
+      branch.classList.remove("first", "last");
+      branch.querySelector(".swarm-state").textContent = count ? count + " working" : "Idle";
+      const list = branch.querySelector(".swarm-rows");
+      list.replaceChildren();
+      if (group.idle && !count) add(list, group.idle, "swarm-note");
+      if (group.progress) add(list, group.progress, "swarm-note");
+      for (const row of workingOnly ? active : group.rows) {
+        const line = add(list, "", "swarm-row");
+        const label = add(line, row.name, "swarm-label");
+        if (row.detail) add(label, row.detail, "swarm-detail");
+        add(line, row.state, "swarm-badge " + row.state.toLowerCase());
+      }
+    }
+    visible[0]?.classList.add("first");
+    visible.at(-1)?.classList.add("last");
+    counter.textContent = total ? total + (total === 1 ? " task running" : " tasks running") : "No active tasks";
+    canvas.classList.toggle("empty", !visible.length);
+  }
+
+  return (next) => {
+    const key = JSON.stringify(next);
+    if (key === previous) return;
+    previous = key;
+    groups = next;
+    canvas.hidden = !groups;
+    feed.textContent = groups ? "Live" : "Reconnecting";
+    feed.classList.toggle("live", !!groups);
+    if (groups) draw();
+  };
+}

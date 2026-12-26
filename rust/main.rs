@@ -1,4 +1,6 @@
 #[cfg(analyst_host)]
+mod activity;
+#[cfg(analyst_host)]
 mod analyst;
 mod base;
 #[cfg(analyst_host)]

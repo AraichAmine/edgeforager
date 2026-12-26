@@ -898,9 +898,12 @@ hoursForm.onsubmit = async (event) => {
     startTime.disabled = endTime.disabled = !limitHours.checked;
   }
 };
+const renderSwarm = agentMap($("swarm"));
 function showActivity(a) {
+  const groups = swarmGroups(a, roster);
+  renderSwarm(groups);
   showHours(a.research);
-  displayRunStatus(researchStatus(a));
+  displayRunStatus(researchStatus(a, groups));
   const { mode, scheduled, watching, workers, configured, hours } = a.research;
   const busy = a.scans || a.study || (a.collecting && watching);
   const stopping = mode === "stopped" && (workers || watching || busy);
@@ -1006,6 +1009,7 @@ async function poll() {
     }
   } catch (e) {
     if (version === controlVersion) {
+      renderSwarm(null);
       displayRunStatus(researchStatus(null));
       $("system-status").textContent = $("activity").textContent = "Cannot reach the dashboard. Retrying…";
       toggle.disabled = stopResearch.disabled = true;
