@@ -158,19 +158,7 @@ impl RecordedHttp {
 }
 impl Http for RecordedHttp {
     fn read(&self, url: &str, opts: &RequestOpts<'_>) -> Result<Vec<u8>> {
-        ensure!(
-            self.deadline > std::time::Instant::now() && self.writes.lock().unwrap().len() < 24,
-            "Scheduled provider budget exceeded"
-        );
-        let body = opts.body.as_ref().map(serde_json::to_vec).transpose()?;
-        RealHttp.single_request(
-            &build_url(url, &opts.query)?,
-            body.as_deref(),
-            &opts.headers,
-            opts.limit.unwrap_or(DEFAULT_LIMIT),
-            opts.prefix,
-            Some(self),
-        )
+        RealHttp.request(url, opts, Some(self))
     }
 }
 
@@ -347,21 +335,42 @@ impl RealHttp {
 
 impl Http for RealHttp {
     fn read(&self, url: &str, opts: &RequestOpts<'_>) -> Result<Vec<u8>> {
+        self.request(url, opts, None)
+    }
+}
+
+impl RealHttp {
+    fn request(
+        &self,
+        url: &str,
+        opts: &RequestOpts<'_>,
+        capture: Option<&RecordedHttp>,
+    ) -> Result<Vec<u8>> {
         let full = build_url(url, &opts.query)?;
         let body_bytes = opts.body.as_ref().map(serde_json::to_vec).transpose()?;
         let limit = opts.limit.unwrap_or(DEFAULT_LIMIT);
+        let prior = capture.map_or(0, |c| c.writes.lock().unwrap().len());
         for attempt in 0..2 {
+            if let Some(c) = capture {
+                ensure!(
+                    c.deadline > std::time::Instant::now() && prior < 24,
+                    "Scheduled provider budget exceeded"
+                );
+            }
             match self.single_request(
                 &full,
                 body_bytes.as_deref(),
                 &opts.headers,
                 limit,
                 opts.prefix,
-                None,
+                capture,
             ) {
                 Ok(data) => return Ok(data),
                 Err(err) => {
-                    if err.downcast_ref::<HttpError>().is_some()
+                    // Retry a scheduled GET only if it failed before recording
+                    // a request. Never replay a redirect or a provider response.
+                    if capture.is_some_and(|c| c.writes.lock().unwrap().len() != prior)
+                        || err.downcast_ref::<HttpError>().is_some()
                         || attempt > 0
                         || body_bytes.is_some()
                         || err.to_string().contains("Redirect outside")

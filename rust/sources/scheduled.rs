@@ -124,7 +124,7 @@ pub fn check_access(plugins: &[Plugin]) -> Result<()> {
         .collect::<Vec<_>>();
     ensure!(
         missing.is_empty(),
-        "Enable {} under MCP providers or remove the affected actions.",
+        "Enable {} in Profile settings → Provider access or remove the affected actions.",
         missing.join(", ")
     );
     Ok(())
