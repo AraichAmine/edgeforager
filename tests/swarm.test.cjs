@@ -65,3 +65,17 @@ test("the dashboard header follows the active role and preserves a pending pause
   a.research.mode = "paused";
   assert.equal(context.researchStatus(a, groups)[1], "Pausing");
 });
+
+test("inconsistent activity records keep the study live without inventing a turn", () => {
+  for (const invalid of [
+    { phase: "preparing", completed: 1 },
+    { phase: "turn", completed: 6 },
+    { phase: "review", completed: 5 },
+    { phase: "saving", completed: 4 },
+    { phase: "unknown" },
+  ]) {
+    const group = studyRows({ ...turn, ...invalid });
+    assert.equal(working(group), "Study");
+    assert.equal(group.progress, undefined);
+  }
+});

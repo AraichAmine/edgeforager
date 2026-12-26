@@ -149,6 +149,7 @@
 }
 .swarm-branches .busy::after { background: var(--accent); }
 .busy .swarm-state { color: var(--accent); }
+.swarm-branches [open] .swarm-current { display: none; }
 .swarm-rows { border-top: 1px solid var(--line); padding: 8px 16px; }
 .swarm-note { padding: 6px 0; }
 .swarm-row {
@@ -160,6 +161,13 @@
   font-size: 14px;
 }
 .swarm-label { overflow-wrap: anywhere; }
+.swarm-row:has(.working) {
+  margin-inline: -6px;
+  padding-inline: 6px;
+  background: #7bffda09;
+  border-radius: 7px;
+}
+.swarm-row:has(.working) .swarm-label { color: var(--accent); font-weight: 600; }
 .swarm-detail { font-size: 12px; }
 .swarm-badge {
   flex: none;

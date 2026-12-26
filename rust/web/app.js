@@ -831,6 +831,7 @@ async function update() {
     loadFindings(findingPage);
   }
   renderActivity(data);
+  return data.activity;
 }
 const pitch = document.querySelector(".pitch"),
   toggle = $("research-toggle"),
@@ -979,6 +980,7 @@ async function changeResearch(action) {
   try {
     showActivity(await request("/api/research", { action, previous }));
   } catch (e) {
+    renderSwarm(null);
     displayRunStatus(researchStatus(null));
     message(e.message, true);
     toggle.disabled = false;
@@ -998,8 +1000,9 @@ async function poll() {
       if (version === controlVersion) showActivity(a);
       if (version === controlVersion && (!original || a.revision !== revision)) {
         try {
-          await update();
-          if (version === controlVersion) showActivity(a);
+          // The worker may have handed off while the summary was loading.
+          const latest = await update();
+          if (version === controlVersion) showActivity(latest);
         } catch (error) {
           if (version === controlVersion) {
             $("activity").textContent = $("system-status").textContent = "Dashboard refresh failed. " + error.message;

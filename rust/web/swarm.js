@@ -4,9 +4,15 @@
 // counter. The independent reviewer gets a separate turn after all rounds.
 function studyRows(job) {
   const { agents, rounds, completed, phase } = job || {};
+  const total = agents * rounds;
+  // A lock indicates live work even if a legacy or inconsistent record
+  // cannot tell us which turn it is. Never infer a finished study from it.
+  const validPhase = (phase === "preparing" && completed === 0) ||
+    (phase === "turn" && completed < total) ||
+    (["review", "saving"].includes(phase) && completed === total);
   if (!Number.isInteger(agents) || agents < 1 || agents > 6 ||
       !Number.isInteger(rounds) || rounds < 1 || rounds > 3 ||
-      !Number.isInteger(completed) || completed < 0 || completed > agents * rounds)
+      !Number.isInteger(completed) || completed < 0 || !validPhase)
     return { rows: [{ name: "Study", state: "Working" }] };
 
   const round = Math.min(rounds, 1 + Math.floor(completed / agents));
@@ -93,13 +99,13 @@ function agentMap(root) {
       branch.hidden = workingOnly && !count;
       if (!branch.hidden) visible.push(branch);
       // Keep manual disclosure choices and keyboard focus through refreshes.
-      if (count && (!branch.classList.contains("busy") || branch.dataset.filtered !== String(workingOnly)))
-        branch.open = true;
-      if (!count && branch.classList.contains("busy")) branch.open = false;
-      branch.dataset.filtered = String(workingOnly);
-      branch.classList.toggle("busy", !!count);
+      const busy = count > 0;
+      if (busy !== branch.classList.contains("busy")) branch.open = busy;
+      branch.classList.toggle("busy", busy);
       branch.classList.remove("first", "last");
-      branch.querySelector(".swarm-state").textContent = count ? count + " working" : "Idle";
+      const state = branch.querySelector(".swarm-state");
+      state.textContent = count ? count + " working" : "Idle";
+      if (count === 1) add(state, " · " + active[0].name, "swarm-current");
       const list = branch.querySelector(".swarm-rows");
       list.replaceChildren();
       if (group.idle && !count) add(list, group.idle, "swarm-note");
@@ -124,6 +130,7 @@ function agentMap(root) {
     groups = next;
     canvas.hidden = !groups;
     feed.textContent = groups ? "Live" : "Reconnecting";
+    for (const button of filters) button.disabled = !groups;
     feed.classList.toggle("live", !!groups);
     if (groups) draw();
   };
