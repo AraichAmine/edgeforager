@@ -17,6 +17,7 @@ fn label(m: &Mandate) -> &'static str {
         has("commodities"),
         has("prediction-markets"),
     ) {
+        (false, false, false, false) => "Provider readings",
         (true, false, false, false) => "Base",
         (false, true, false, false) => "Stocks",
         (false, false, true, true) => "Futures and events",
@@ -77,6 +78,8 @@ fn health_step(
             "Deferred" | "Temperature limit reached" => "cooling or resource limit",
             "Stale prices" => "prices remain stale",
             "Missing prices" => "missing prices",
+            "Partial provider data" => "incomplete provider data",
+            "Providers unavailable" => "missing provider data",
             "Collection failed" => "collection failures",
             "Alert delivery incomplete" => "incomplete alert delivery",
             "Analysis failed" if run["category"] == "Memory pressure" => {
@@ -100,7 +103,9 @@ fn health_step(
     {
         next["open"] = json!(false);
         Some(
-            if status == "Waiting for market" {
+            if run["provider_check"].is_object() {
+                "Recovered. Provider readings are available."
+            } else if status == "Waiting for market" {
                 "Collection recovered. Waiting for fresh market prices."
             } else {
                 "Recovered. A new decision completed."
@@ -199,6 +204,7 @@ struct Totals {
     sent: usize,
     incomplete: usize,
     news_gaps: usize,
+    provider_checks: usize,
     price_checks: usize,
     moves: usize,
     base_checks: usize,
@@ -208,6 +214,15 @@ struct Totals {
 impl Totals {
     fn record(&mut self, root: &Path, r: &Value) {
         self.runs += 1;
+        if r["provider_check"].is_object() {
+            self.provider_checks += 1;
+            match strval(&r["status"]) {
+                "Completed" => {}
+                "Partial provider data" => self.incomplete += 1,
+                _ => self.failed += 1,
+            }
+            return;
+        }
         if let Some(m) = r["event_moves"].as_object() {
             self.price_checks += 1;
             if r["event_moves"]["news_coverage"]["missing"]
@@ -298,6 +313,11 @@ impl Totals {
             "{} checks · {} for review · {} rejected · {} inconclusive · {} alerts sent",
             self.runs, self.review, self.reject, self.insufficient, self.sent
         );
+        if self.provider_checks == self.runs {
+            s = format!("Provider checks · {}", self.provider_checks);
+        } else if self.provider_checks > 0 {
+            s.push_str(&format!(" · {} provider checks", self.provider_checks));
+        }
         if self.price_checks == self.runs {
             s = format!(
                 "{} price checks · {} qualifying moves · {} alerts sent",
@@ -313,7 +333,7 @@ impl Totals {
             (self.stale, "waiting for prices"),
             (self.failed, "failed"),
             (self.deferred, "deferred"),
-            (self.incomplete, "checks with evidence gaps"),
+            (self.incomplete, "with evidence gaps"),
             (self.news_gaps, "checks with incomplete related news"),
         ] {
             if n > 0 {
@@ -498,6 +518,25 @@ mod tests {
             enabled: true,
             settings,
         }
+    }
+    #[test]
+    fn provider_checks_are_not_analyst_verdicts() {
+        let mut totals = Totals::default();
+        for status in [
+            "Completed",
+            "Partial provider data",
+            "Providers unavailable",
+        ] {
+            totals.record(
+                Path::new(""),
+                &json!({"status":status,"provider_check":{"requested":2}}),
+            );
+        }
+        assert_eq!(
+            totals.line(),
+            "Provider checks · 3 · 1 failed · 1 with evidence gaps"
+        );
+        assert_eq!(totals.insufficient, 0);
     }
     #[test]
     fn independent_news_incident_does_not_repeat_or_recover_on_missing_measurements() {

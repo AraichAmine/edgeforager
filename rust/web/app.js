@@ -288,7 +288,7 @@ $("cards").addEventListener("click", (event) => {
 const findingMandate = $("finding-mandate");
 let findingPage = 1, findingRequest = 0, ranked, reviewCounts;
 function findingOptions(data) {
-  ranked = { html: data.html, count: data.count, preview: data.activity.preview };
+  ranked = { html: data.html, count: data.count, preview: data.activity.preview, readings: data.readings || {} };
   const selectedId = findingMandate.value;
   const options = new Map(data.mandates.map(m => [m.id, m.name + (m.enabled ? "" : " (paused)")]));
   reviewCounts = new Map([["", data.filters.reviews]]);
@@ -331,7 +331,9 @@ async function loadFindings(page = 1) {
       ? reviews ? "No findings flagged for review." : "No findings for this mandate."
       : (reviews ? "Newest first" : "Complete evidence first, then highest score") +
         (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
-    renderCards(cards, data.html);
+    const readings = reviews ? "" : mandate ? ranked.readings[mandate] || "" : Object.values(ranked.readings).join("");
+    if (readings && mandate && !data.count) status.textContent = "Latest provider readings";
+    renderCards(cards, readings + data.html);
   } catch (error) {
     if (version !== findingRequest) return;
     status.textContent = "Couldn’t load findings. " + error.message;
@@ -435,7 +437,15 @@ function renderAlertMandates() {
     if (m.enabled && telegramState?.authorized && telegramState.delivery !== "muted") state.className = "tag good";
     const detail = document.createElement("div"), check = lastChecks[m.id];
     detail.append(name);
-    if (m.settings.extras?.includes("event-moves")) {
+    if (!m.settings.markets.length && m.settings.plugins?.length) {
+      if (m.enabled) {
+        state.textContent = "Readings only";
+        state.className = "tag neutral";
+      }
+      const note = document.createElement("small");
+      note.textContent = "Provider readings appear in Findings without analyst alerts.";
+      detail.append(note);
+    } else if (m.settings.extras?.includes("event-moves")) {
       const run = runHealth[m.id], v = run?.event_moves, note = document.createElement("small");
       note.textContent = v ? new Date(run.time).toLocaleString() + " · " + v.polymarket + " Polymarket · " + v.kalshi + " Kalshi · " + v.compared + " compared · " + v.triggered + " qualified · " + (v.thin ?? 0) + " below $100 · " + (v.depth_unavailable ?? 0) + " books unavailable · " + (v.unverified_trades ?? 0) + " stale or unverified Kalshi moves · " + v.sent + " messages sent" : run?.status || "Waiting for initial prices";
       const news = newsCoverageText(v?.news_coverage);

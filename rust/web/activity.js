@@ -41,6 +41,12 @@ function alertOutcome(check) {
 // attribute an older alert to a new check, or a past decision to a failed run.
 function activityResult(run, check) {
   if (!run && !check) return { label: "No checks yet", detail: "Waiting for the first recorded check." };
+  if (run?.provider_check) {
+    const {received, requested} = run.provider_check;
+    const complete = run.status === "Completed";
+    return {label: complete ? "Readings saved" : run.status, tone: complete ? "good" : "neutral",
+      detail: received + " of " + requested + " provider actions returned data."};
+  }
   const moves = run?.event_moves;
   if (run && run.status !== "Completed" && !Number.isFinite(moves?.compared)) {
     const waiting = run.status === "Waiting for market";
@@ -147,7 +153,9 @@ function renderActivity(data) {
     if (result.detail) add(outcome, "p", result.detail);
     if (run?.feed_errors) add(outcome, "small", run.feed_errors + (run.feed_errors === 1 ? " feed error" : " feed errors"), "feed-warning");
     const action = add(item, "div");
-    if (result.report) {
+    if (run?.provider_check?.received) {
+      add(action, "a", "View readings →", "report-link").href = "#/findings";
+    } else if (result.report) {
       const title = result.previous ? "Previous decision" : "View decision";
       add(action, "a", title + " →", "report-link").href = "#/reports/" + encodeURIComponent(result.report);
       if (result.previous && run.last_fresh) add(action, "small", activityTime(run.last_fresh));

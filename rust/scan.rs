@@ -585,6 +585,9 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
     let mut item = json!({"mandate_id":m.id,"revision":m.revision(),"time":chrono::Utc::now().to_rfc3339(),
         "status":status,"card_id":row["card_id"],"verdict":row["verdict"],
         "snapshot_id":snapshot.map(|b|&b["snapshot_id"]),"captured":snapshot.map(|b|&b["first_seen_utc"])});
+    if m.settings.markets.is_empty() {
+        item["provider_check"] = json!({"requested":m.settings.plugins.len(), "received":row["received"].as_u64().unwrap_or(0)});
+    }
     let prior = crate::read_json(&path).unwrap_or_default();
     let same = prior["revision"] == item["revision"];
     let epoch = crate::control::epoch();
@@ -704,6 +707,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                                     == true
                             })
                             .count();
+                        summary["received"] = json!(received);
                         if received < plan.plugins.len() {
                             summary["status"] = json!(if received == 0 {
                                 "Providers unavailable"

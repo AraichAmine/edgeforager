@@ -355,6 +355,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
     let mut runs = json!({});
     let mut latest_cards = vec![];
     let mut notices = String::new();
+    let mut readings = serde_json::Map::new();
     for m in &roster {
         let revision = m.revision();
         if let Ok(run) = read_json(
@@ -371,7 +372,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
             && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
             && let Ok(bundle) = read_json(state().join("staged").join(format!("{id}.json")))
         {
-            notices.push_str(&provider_notice(m, &bundle));
+            readings.insert(m.id.clone(), json!(provider_notice(m, &bundle)));
             if m.settings.markets.is_empty() {
                 continue;
             }
@@ -503,6 +504,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
     if cards.iter().any(|c| c["mandate_id"].is_string())
         || !latest_cards.is_empty()
         || !notices.is_empty()
+        || !readings.is_empty()
     {
         cards = latest_cards;
     }
@@ -563,7 +565,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters::counts(&state())?,"html":html,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters::counts(&state())?,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
