@@ -475,7 +475,12 @@ fn quote_text(symbol: &str, price: f64, change: f64, top: &Value) -> String {
         text.push_str(" · Change from reference close");
     }
     if let Some(v) = number(&top["relative_change_pct"]) {
-        text.push_str(&format!("\n{v:+.2} percentage points vs QQQ"));
+        let index = top["benchmark"]
+            .as_str()
+            .and_then(crate::plan::Benchmark::parse)
+            .unwrap_or_default()
+            .symbol();
+        text.push_str(&format!("\n{v:+.2} percentage points vs {index}"));
     }
     text.push_str("\nThe move passed the cost screen.\n\nNext check\n");
     let (side, turn, label) = if up {
@@ -806,6 +811,13 @@ mod tests {
         ] {
             assert!(quote.contains(expected), "{expected}");
         }
+        let custom = quote_text(
+            "TEST",
+            97.75,
+            -2.25,
+            &json!({"benchmark":"IWM","relative_change_pct":-1.3}),
+        );
+        assert!(custom.contains("vs IWM") && !custom.contains("QQQ"));
         for private in ["PRIVATE", "77.77", "101.90"] {
             assert!(!quote.contains(private));
         }

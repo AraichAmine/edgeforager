@@ -1,6 +1,6 @@
 //! Private intent and coverage checks. Only a reviewed Settings projection may
 //! cross into the public collector. Never use question text as a search term.
-use crate::plan::Settings;
+use crate::plan::{Benchmark, Settings};
 use anyhow::{Result, ensure};
 use regex::Regex;
 use serde_json::{Value as V, json};
@@ -13,6 +13,8 @@ fn add(list: &mut Vec<String>, value: &str) {
 #[derive(Default, serde::Serialize)]
 struct Needs {
     stocks: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    benchmark: Option<Benchmark>,
     commodities: Vec<String>,
     event_ids: Vec<String>,
     events: bool,
@@ -72,7 +74,7 @@ fn infer(q: &str, hints: &V) -> Needs {
         Regex::new(r"(?i)\bevent(?:[ _-]?id)?[ #:=-]+([0-9]{1,18})\b").unwrap()
     });
     static SYMBOL_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-        Regex::new(r"(?:\$|(?i:\b(?:ticker|symbol)[: ]+))([A-Za-z][A-Za-z0-9.=-]{0,23})\b|\b([A-Z]{1,6}=F|[A-Z]{2,6}-USD|AAPL|SPY|NVDA|QQQ|MSFT|TSLA|XLE)\b").unwrap()
+        Regex::new(r"(?:\$|(?i:\b(?:ticker|symbol)[: ]+))([A-Za-z][A-Za-z0-9.=-]{0,23})\b|\b([A-Z]{1,6}=F|[A-Z]{2,6}-USD|AAPL|SPY|DIA|IWM|NVDA|QQQ|MSFT|TSLA|XLE)\b").unwrap()
     });
     for c in EVENT_ID_RE.captures_iter(q) {
         add(&mut n.event_ids, &c[1])
@@ -175,7 +177,18 @@ fn infer(q: &str, hints: &V) -> Needs {
             "Date each adoption figure and distinguish users, tokens and downloads. Headlines are leads only. Missing private lab usage is unknown.",
         );
     }
-    if lower.contains("tech benchmark") {
+    static BENCHMARK_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:(QQQ|SPY|DIA|IWM)\s+(?:tech\s+)?benchmark|benchmark[: ]+([a-z]+))\b")
+            .unwrap()
+    });
+    n.benchmark = BENCHMARK_RE
+        .captures_iter(q)
+        .find_map(|c| {
+            let symbol = c.get(1).or_else(|| c.get(2))?.as_str().to_ascii_uppercase();
+            Benchmark::parse(&symbol)
+        })
+        .or_else(|| lower.contains("tech benchmark").then_some(Benchmark::Qqq));
+    if n.benchmark.is_some() {
         add(&mut n.extras, "tech-index");
     }
     if n.events {
@@ -279,6 +292,13 @@ pub fn suggest(q: &str, s: &Settings, hints: &V) -> Result<V> {
     }
     let mut n = infer(q, hints);
     let mut draft = s.clone();
+    if let Some(index) = n.benchmark {
+        draft.benchmark = index;
+        // An explicitly named comparison ETF is collected separately.
+        if n.stocks.len() > 1 {
+            n.stocks.retain(|s| s != index.symbol());
+        }
+    }
     for (market, target, items) in [
         ("stocks", &mut draft.stocks, &n.stocks),
         ("commodities", &mut draft.commodities, &n.commodities),
@@ -349,11 +369,11 @@ pub fn audit(q: &str, b: &V, hints: &V) -> V {
         let eth_book_ok = sym == "ETH-USD"
             && extra["ETH_USD_book"]["data"]["two_sided"] == true
             && fresh_at(&extra["ETH_USD_book"]["data"]["observed_ts"], 3600, ref_now);
-        let qqq_index_ok = sym == "QQQ"
-            && extra["tech-index"]["data"]["symbol"] == "QQQ"
+        let index_ok = Benchmark::parse(sym).is_some()
+            && extra["tech-index"]["data"]["symbol"] == *sym
             && extra["tech-index"]["data"]["price"].is_number()
             && fresh_at(&extra["tech-index"]["data"]["observed_ts"], 3600, ref_now);
-        if !in_rows && !eth_book_ok && !qqq_index_ok {
+        if !in_rows && !eth_book_ok && !index_ok {
             add(&mut n.missing, &format!("Missing or stale price for {sym}"))
         }
         match sym.as_str() {
@@ -364,18 +384,20 @@ pub fn audit(q: &str, b: &V, hints: &V) -> V {
     }
     // The benchmark can be individually fresh but too far from the stock
     // quote to support the comparison requested by the mandate.
-    if n.extras.iter().any(|k| k == "tech-index") {
+    if let Some(requested) = n.benchmark {
+        let benchmark = requested.symbol();
         let index = &extra["tech-index"]["data"];
         for row in rows.iter().filter(|r| r["asset_class"] == "stocks") {
             if let Some(symbol) = row["symbol"].as_str()
-                && symbol != "QQQ"
+                && symbol != benchmark
                 && n.stocks.iter().any(|s| s == symbol)
-                && crate::research::relative_move(row, index).is_none()
+                && (index["symbol"] != benchmark
+                    || crate::research::relative_move(row, index).is_none())
             {
                 add(
                     &mut n.missing,
                     &format!(
-                        "No aligned USD return comparison for {symbol} and QQQ within 5 minutes on the same UTC day"
+                        "No aligned USD return comparison for {symbol} and {benchmark} within 5 minutes on the same UTC day"
                     ),
                 );
             }
@@ -604,7 +626,7 @@ pub fn summary(b: &V) -> V {
     let mut out = json!({});
     for (key, v) in b["supplement"].as_object().into_iter().flatten() {
         let d = &v["data"];
-        if key == "base_rpc_ms" {
+        if key.starts_with("plugin_") || key == "base_rpc_ms" {
             out[key] = v.clone();
             continue;
         }
@@ -887,6 +909,25 @@ mod tests {
         assert!(recent_date(&json!("2026-10-01"), 75, capture));
     }
 
+    #[test]
+    fn suggested_benchmark_is_separate_and_a_mismatch_is_reported() -> Result<()> {
+        let q = "Compare NVDA with the SPY benchmark";
+        let plan = suggest(q, &Settings::defaults()?, &V::Null)?;
+        assert_eq!(plan["settings"]["benchmark"], "SPY");
+        assert_eq!(plan["settings"]["stocks"], json!(["NVDA"]));
+        assert_eq!(plan["settings"]["extras"], json!(["tech-index"]));
+        let mut b = json!({"first_seen_utc":"2026-12-05T00:45:00Z",
+            "instruments":[{"asset_class":"stocks","symbol":"NVDA","price":100,"currency":"USD","change_pct":2,"observed_ts":1796431500}],
+            "supplement":{"tech-index":{"data":{"symbol":"QQQ","price":200,"currency":"USD","change_pct":0.5,"observed_ts":1796431500}}}});
+        assert!(
+            audit(q, &b, &V::Null)["missing"]
+                .to_string()
+                .contains("NVDA and SPY")
+        );
+        b["supplement"]["tech-index"]["data"]["symbol"] = json!("SPY");
+        assert_eq!(audit(q, &b, &V::Null)["missing"], json!([]));
+        Ok(())
+    }
     #[test]
     fn fresh_but_unaligned_quotes_cannot_satisfy_a_benchmark_mandate() {
         let q = "Compare NVDA with the QQQ tech benchmark";

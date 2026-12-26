@@ -31,9 +31,9 @@ Press Enter to accept the default watch and again to save. Open the [dashboard](
 
 The private analyst needs a [connected OpenShell gateway](#prepare-for-analyst-scans). With the [private analyst](../README.md#install-and-get-started) on your PATH, run `edgeforager dashboard --preview`. Keep the terminal open and visit [Findings](http://127.0.0.1:18895/). The public preview needs no GPU, model or AWS account.
 
-1. In **Findings**, look for **Latest public snapshot**. The first image download can take a few minutes. Open **Choose data feeds**, pick your markets and review the public request preview. Providers can see symbols, search terms and timing. Click **Save collection**, return to **Findings** and select **Refresh quotes**.
+1. In **Findings**, look for **Latest public snapshot**. The first image download can take a few minutes. Open **Choose data feeds**, pick your markets and review the public request preview. Providers can see symbols, search terms and timing. Click **Save feeds**, return to **Findings** and select **Refresh quotes**.
 2. For a new profile, expand **Add research and phone alerts**. Choose an [installed local model](linux-gpu.md) or [configure Bedrock access](#amazon-bedrock). Click **Copy · Create profile** and run the command in a second terminal in the same checkout. Keep both terminals on the same host and profile.
-3. In **Settings → Private instructions**, enter a question about your selected markets. Save it and return to **Findings**.
+3. In **Mandates → Instructions**, enter a question about your selected markets. Save it and return to **Findings**.
 4. For a local model, copy **Run one scan** and run it in the second terminal. For Bedrock, enter your authorized region and [test model access](#amazon-bedrock) before running the scan. Check **Activity** for progress, then [read the research card](features.md#read-the-evidence) in **Findings**.
 
 ## Choose a host
@@ -113,7 +113,7 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-demo"
 ./edgeforager dashboard
 ```
 
-Open [the dashboard](http://127.0.0.1:18895/), then select **Settings → Data feeds**. Choose markets and instruments, enter any public search terms and review the public request preview before saving. Saving does not contact the feeds. Use **Settings → Private instructions** after profile setup for the analyst’s research question. A provider can observe requested symbols, keywords, IP address and timing.
+Open [the dashboard](http://127.0.0.1:18895/), then select **Mandates → Data feeds**. Choose markets and instruments, enter any public search terms and review the public request preview before saving. Saving does not contact the feeds. Use **Mandates → Instructions** after profile setup for the analyst’s research question. A provider can observe requested symbols, keywords, IP address and timing.
 
 The CLI edits the same `collection.json` file. Run these commands in a second terminal to save a plan and inspect it locally.
 
@@ -160,7 +160,7 @@ While paused or stopped, scheduled `watch` and `swarm --once` invocations skip t
 
 ### Working hours
 
-To run only from 8 a.m. to 8 p.m., open **Settings → Working hours**, check **Limit research to these hours**, leave **Start** at **08:00** and **End** at **20:00**, then select **Save working hours**. The limit is off by default. Times follow the research machine’s local clock, including daylight saving changes. An end time earlier than the start runs overnight.
+To run only from 8 a.m. to 8 p.m., open **Profile settings → Working hours**, check **Limit research to these hours**, leave **Start** at **08:00** and **End** at **20:00**, then select **Save working hours**. The limit is off by default. Times follow the research machine’s local clock, including daylight saving changes. An end time earlier than the start runs overnight.
 
 The limit applies to every mandate in this profile. At 20:00 EdgeForager stops admitting work, requests cancellation at the next safe point and pauses automatic alerts. An outstanding request or cleanup can take time. A continuous watcher starts fresh at 08:00. Timers resume on their next eligible tick. Manual **Pause** and **Stop** stay in effect. Saving hours alone does not start research.
 

@@ -7,6 +7,8 @@ mod history;
 mod mcp;
 mod predictions;
 mod research;
+#[cfg_attr(not(analyst_host), allow(dead_code))]
+pub(crate) mod scheduled;
 mod securities;
 #[cfg(test)]
 mod tests;
@@ -388,16 +390,57 @@ pub fn settings(profile: &Path, token: &str, input: Option<&[u8]>) -> Result<Str
         crate::save_json(&path, &serde_json::json!(chosen))?;
         notice = "Saved on this computer. ";
     }
+    // Render local registry metadata only. Opening the directory never runs a query.
+    let tools = mcp::tools()
+        .map(|(name, description)| {
+            format!("<dt><code>edgeforager_{name}</code></dt><dd>{description}</dd>")
+        })
+        .collect::<String>();
+    let topics = research::TOPICS
+        .iter()
+        .map(|(name, _)| format!("<code>{name}</code>"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let actions = research::all_actions();
     let mut fields = String::new();
     for (group, items) in groups {
         let group = html_escape::encode_text(&group);
         fields += &format!("<fieldset><legend>{group}</legend><div>");
         for (id, label) in items {
             let checked = if chosen.contains(&id) { " checked" } else { "" };
+            let prefix = format!("{id}.");
+            let mut methods = String::new();
+            let mut count = 0;
+            for action in &actions {
+                let Some(name) = action.full_name.strip_prefix(&prefix) else {
+                    continue;
+                };
+                if name == "fetch_page" {
+                    continue;
+                }
+                let dependencies = research::required_providers(&id, name);
+                let missing = dependencies
+                    .iter()
+                    .filter(|dep| **dep != id && !chosen.contains(dep))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                let note = if missing.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " <em>Requires {} in saved settings</em>",
+                        missing.join(", ")
+                    )
+                };
+                let signature = html_escape::encode_text(action.signature);
+                methods += &format!("<li><code>{name}{signature}</code>{note}</li>");
+                count += 1;
+            }
+            let noun = if count == 1 { "action" } else { "actions" };
             let attr_id = html_escape::encode_double_quoted_attribute(&id);
             let label = html_escape::encode_text(&label);
             fields += &format!(
-                r#"<label><input type="checkbox" name="provider" value="{attr_id}"{checked}>{label}</label>"#
+                r#"<article><label><input type="checkbox" name="provider" value="{attr_id}"{checked}>{label}</label><details><summary>{attr_id} · {count} {noun}</summary><ul>{methods}</ul></details></article>"#
             );
         }
         fields += "</div></fieldset>";
@@ -405,6 +448,8 @@ pub fn settings(profile: &Path, token: &str, input: Option<&[u8]>) -> Result<Str
     let attr_token = html_escape::encode_double_quoted_attribute(token);
     Ok(format!(
         include_str!("web/providers.html"),
+        tools = tools,
+        topics = topics,
         fields = fields,
         token = attr_token,
         revision = revision(&chosen),

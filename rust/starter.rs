@@ -40,6 +40,8 @@ pub fn settings(retention_days: u64) -> Settings {
         topics: vec![],
         rss: vec![],
         base_status: false,
+        benchmark: Default::default(),
+        plugins: vec![],
         extras: vec!["event-moves".into(), "event-news".into()],
         interval: INTERVAL,
         news_interval: 3600,

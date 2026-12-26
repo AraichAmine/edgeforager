@@ -73,6 +73,7 @@ fn books(current: &V, prior: &V) -> Vec<String> {
 pub(super) fn lines(card: &V, b: &V, dir: &Path, history: &filters::History) -> Vec<String> {
     let mut lines = Vec::new();
     let tech = &b["supplement"]["tech-index"]["data"];
+    let index = tech["symbol"].as_str().unwrap_or_default();
     let mut benchmark = false;
     let moves: Vec<_> = prices(b)
         .filter(|r| matches!(r["asset_class"].as_str(), Some("stocks" | "commodities")))
@@ -86,11 +87,11 @@ pub(super) fn lines(card: &V, b: &V, dir: &Path, history: &filters::History) -> 
             {
                 s.push_str(&format!(" at {} UTC", t.format("%d %b %H:%M")));
             }
-            if ticker != "QQQ"
+            if ticker != index
                 && let Some(diff) = crate::research::relative_move(r, tech)
             {
                 benchmark = true;
-                s.push_str(&format!(" ({diff:+.3} pp vs QQQ)"));
+                s.push_str(&format!(" ({diff:+.3} pp vs {index})"));
             }
             Some(s)
         })
@@ -102,7 +103,7 @@ pub(super) fn lines(card: &V, b: &V, dir: &Path, history: &filters::History) -> 
     lines.push(format!("From reference close · {}", moves.join(" · ")));
     if benchmark && let Some(v) = tech["change_pct"].as_f64() {
         lines.push(format!(
-            "QQQ {v:+.3}% from reference close. Differences are in percentage points."
+            "{index} {v:+.3}% from reference close. Differences are in percentage points."
         ));
     }
     if prices(b).any(|r| r["asset_class"] == "prediction-markets") {

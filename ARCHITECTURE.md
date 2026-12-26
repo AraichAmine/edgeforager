@@ -102,6 +102,10 @@ The [Rust verification suites](rust/verify.rs) compare independent requests for 
 
 The [earlier agent replay](docs/openshell-agent-2026-12-20.json), [endpoint experiment](docs/privacy-evidence.md) and [16-session privacy benchmark](docs/isolated-privacy.md) are historical Python results. The separate network namespaces in the benchmark are specific to that experiment. See [current test commands](docs/operations.md#integration-tests) for the Rust runtime.
 
-## Optional public data commands
+## Public data connectors
 
-[Market data tools](docs/sources.md) run separately on the host using native Rust connectors compiled into the binary. Only an explicit CLI or MCP request triggers a fetch. The dashboard saves validated public provider IDs after checking the local origin, session token and settings revision. They never expand the OpenShell collector allowlist or provide an outbound tool to the private analyst. With `--save`, the dashboards read the latest topic file as escaped text. These observations do not affect the analyst's score, verification or automatic alerts.
+[Market data tools](docs/sources.md) use the same native Rust connectors for two workflows. Explicit CLI and MCP requests run on the host. CLI topic history stays separate from analyst evidence.
+
+A mandate can schedule specific provider actions. The host validates the action registry, parameter types, profile permissions and dependencies. Only public parameters cross into OpenShell A. For that scan, the [collector policy](policies/collector.yaml) gains fixed [provider routes](policies/scheduled-feeds.txt) for the requested connectors and dependencies. Scheduled requests reject redirects. The collector captures the requests and stages bounded, untrusted readings with source, receipt time and availability.
+
+Provider-only mandates finish after collection. With a market selected, the analyst sees readings as evidence. It has no outbound provider tool. A missing action marks the evidence incomplete.

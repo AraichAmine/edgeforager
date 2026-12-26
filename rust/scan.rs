@@ -84,13 +84,17 @@ fn checks(p: &V, plan: &Plan, strategy: &str) -> Result<()> {
     }
     Ok(())
 }
-fn relative_trigger(q: &str) -> Option<f64> {
+fn relative_trigger(q: &str, benchmark: &str) -> Option<f64> {
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
-        r"(?i)\bor\s+diverge(?:s)?\s+(?:at least\s+)?([0-9]+(?:\.[0-9]+)?)\s*(?:pp|percentage points?)\s+(?:from|vs\.?)\s+QQQ\b"
+        r"(?i)\bor\s+diverge(?:s)?\s+(?:at least\s+)?([0-9]+(?:\.[0-9]+)?)\s*(?:pp|percentage points?)\s+(?:from|vs\.?)\s+([a-z]+)\b"
     ).unwrap()
     });
-    RE.captures(q)?[1]
+    let caps = RE.captures(q)?;
+    if !caps[2].eq_ignore_ascii_case(benchmark) {
+        return None;
+    }
+    caps[1]
         .parse::<f64>()
         .ok()
         .filter(|v| v.is_finite() && *v > 0.)
@@ -98,10 +102,21 @@ fn relative_trigger(q: &str) -> Option<f64> {
 #[test]
 fn divergence_must_be_an_explicit_alternative() {
     assert_eq!(
-        relative_trigger("A stock moves 2% or diverges at least 2.25 pp from QQQ"),
+        relative_trigger(
+            "A stock moves 2% or diverges at least 2.25 pp from QQQ",
+            "QQQ"
+        ),
         Some(2.25)
     );
-    assert_eq!(relative_trigger("CRWV or ORCL must diverge from QQQ"), None);
+    assert_eq!(
+        relative_trigger("CRWV or ORCL must diverge from QQQ", "QQQ"),
+        None
+    );
+    assert_eq!(relative_trigger("or diverges 2 pp from QQQ", "SPY"), None);
+    assert_eq!(
+        relative_trigger("or diverges 2 pp from SPY", "SPY"),
+        Some(2.)
+    );
 }
 // Track analyst startup as well as the turn itself. Verification suites
 // use synthetic profiles and do not represent a user's running scan.
@@ -203,7 +218,8 @@ pub fn examine(
     // Allow divergence only when the question explicitly asks for it.
     if bundle["asset_class"] == "stocks"
         && private["portfolio"].is_object()
-        && let Some(min) = relative_trigger(q)
+        && let Some(benchmark) = bundle["supplement"]["tech-index"]["data"]["symbol"].as_str()
+        && let Some(min) = relative_trigger(q, benchmark)
     {
         private["portfolio"]["relative_trigger_pp"] = json!(min);
     }
@@ -214,6 +230,19 @@ pub fn examine(
         && let Some(missing) = private["evidence_plan"]["missing"].as_array_mut()
     {
         missing.push(json!(gap));
+    }
+    if bundle["supplement"].as_object().is_some_and(|items| {
+        items
+            .iter()
+            .any(|(id, item)| id.starts_with("plugin_") && item["data"]["unavailable"] == true)
+    }) {
+        if !private["evidence_plan"]["missing"].is_array() {
+            private["evidence_plan"]["missing"] = json!([]);
+        }
+        private["evidence_plan"]["missing"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("A selected provider action was unavailable."));
     }
     if private["evidence_plan"]["missing"]
         .as_array()
@@ -325,7 +354,9 @@ pub fn run(a: Run) -> Result<()> {
     );
     checks(&p, &plan, &a.strategy)?;
     let region = a.bedrock_region.as_deref();
-    analyst::validate_route(model(&p)?, region)?;
+    if !plan.providers_only() {
+        analyst::validate_route(model(&p)?, region)?;
+    }
     if archived {
         let mut scan = Scan::start(&p)?;
         let manager = Analyst::new(model(&p)?, region)?;
@@ -504,6 +535,8 @@ fn attempt_status(row: &V, captured: bool) -> &'static str {
     match row["status"].as_str() {
         Some("Alert delivery incomplete") => return "Alert delivery incomplete",
         Some("Deferred") => return "Deferred",
+        Some("Partial provider data") => return "Partial provider data",
+        Some("Providers unavailable") => return "Providers unavailable",
         Some("Missing prices") => return "Missing prices",
         Some("Stale prices") => return "Stale prices",
         Some("Waiting for market") => return "Waiting for market",
@@ -552,6 +585,9 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
     let mut item = json!({"mandate_id":m.id,"revision":m.revision(),"time":chrono::Utc::now().to_rfc3339(),
         "status":status,"card_id":row["card_id"],"verdict":row["verdict"],
         "snapshot_id":snapshot.map(|b|&b["snapshot_id"]),"captured":snapshot.map(|b|&b["first_seen_utc"])});
+    if m.settings.markets.is_empty() {
+        item["provider_check"] = json!({"requested":m.settings.plugins.len(), "received":row["received"].as_u64().unwrap_or(0)});
+    }
     let prior = crate::read_json(&path).unwrap_or_default();
     let same = prior["revision"] == item["revision"];
     let epoch = crate::control::epoch();
@@ -663,6 +699,28 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 };
                 let result = (|| -> Result<V> {
                     let mut bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?.clone();
+                    if plan.providers_only() {
+                        let mut summary = json!({"provider_snapshot":bundle["snapshot_id"],"feed_errors":bundle["feed_errors"]});
+                        let received = (0..plan.plugins.len())
+                            .filter(|i| {
+                                bundle["supplement"][format!("plugin_{i}")]["data"]["untrusted"]
+                                    == true
+                            })
+                            .count();
+                        summary["received"] = json!(received);
+                        if received < plan.plugins.len() {
+                            summary["status"] = json!(if received == 0 {
+                                "Providers unavailable"
+                            } else {
+                                "Partial provider data"
+                            });
+                        }
+                        if !watch {
+                            println!("{summary}");
+                        }
+                        ensure!(watch || received > 0, "Providers unavailable");
+                        return Ok(summary);
+                    }
                     if plan.event_moves() {
                         if let Some(m) = &mandate
                             && watch
@@ -733,6 +791,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 }
                 let (field, mut row) = match result {
                     Ok(row) if row["paused"] == true => break,
+                    Ok(row) if row["provider_snapshot"].is_string() => {
+                        succeeded |= row["status"] != "Providers unavailable";
+                        failed |= row["status"].is_string();
+                        ("price_checks", row)
+                    }
                     Ok(row) if row["event_moves"].is_object() => {
                         if row["status"].is_string() || row["error"].is_string() {
                             failed = true;

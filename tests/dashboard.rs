@@ -89,6 +89,28 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert!(!dash.html.contains(r#"data-view="validation""#));
     assert!(dash.html.contains(r#"<dialog id="validation""#));
     assert!(dash.html.contains("Include related news"));
+    let picker = dash.html.find(r#"id="mandate-list""#).unwrap();
+    let tabs = dash.html.find(r#"aria-label="Mandate settings""#).unwrap();
+    assert!(picker < tabs);
+    let profile = dash.html.find(r#"aria-label="Profile settings""#).unwrap();
+    let scope = dash.html[tabs..profile]
+        .split("id=\"profile-heading\"")
+        .next()
+        .unwrap();
+    for tab in ["Instructions", "Data feeds", "Scan schedule"] {
+        assert!(scope.contains(&format!(">{tab}</a>")));
+    }
+    assert!(!scope.contains("Working hours") && !scope.contains("Alerts"));
+    assert!(dash.html[tabs..].contains("Provider access"));
+    assert!(dash.html[tabs..].contains(r##"href="#/schedule""##));
+    assert_eq!(dash.html.matches(r#"class="feed-group""#).count(), 6);
+    assert!(!dash.html.contains("QQQ benchmark only"));
+    for etf in ["QQQ", "SPY", "DIA", "IWM"] {
+        assert!(
+            dash.html
+                .contains(&format!(r#"name="benchmark" value="{etf}""#))
+        );
+    }
     assert!(dash.html.contains("<h1>Market <em>research.</em></h1>"));
 
     for asset in [
@@ -100,6 +122,7 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         "Source.woff2",
         "style.css",
         "app.js",
+        "feed-catalog.js",
         "activity.js",
         "swarm.js",
         "timeline.js",
@@ -680,5 +703,69 @@ fn alert_settings_require_authorized_owner_and_single_use_code() -> Result<()> {
             .status
             .success()
     );
+    Ok(())
+}
+
+#[test]
+fn schedule_providers_when_creating_a_mandate_and_recheck_permissions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    setup_custom_profile(home)?;
+    let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    let registry = dash.get_json("/api/feed-catalog")?;
+    let providers = registry["providers"].as_array().unwrap();
+    assert_eq!(providers.len(), 34);
+    assert!(
+        providers
+            .iter()
+            .all(|p| p["actions"].as_array().is_some_and(|a| !a.is_empty()))
+    );
+    assert!(!registry.to_string().contains("fetch_page"));
+    let initial = roster(&dash)?;
+    let plugins =
+        json!([{"provider":"fred","action":"fred_signal","params":{"series_id":"DGS10"}}]);
+    let create = json!({"action":"create","from":"default","revision":initial[0]["revision"],
+        "name":"Yield changes","question":"PRIVATE TEST AMD","suggest_feeds":true,"plugins":plugins});
+    let new: Value = dash
+        .post_json("/api/mandates", &create)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(new["enabled"], false);
+    assert_eq!(new["settings"]["plugins"], plugins);
+    assert_eq!(new["settings"]["markets"], json!([]));
+    assert_eq!(roster(&dash)?[1], new);
+    let preview = json!({"settings":new["settings"]});
+    let plan: Value = dash
+        .post_json("/api/preview", &preview)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(plan["plan"]["plugins"], plugins);
+    assert!(!plan["plan"].to_string().contains("PRIVATE"));
+    let mut settings = new["settings"].clone();
+    settings["markets"] = json!(["stocks"]);
+    settings["interval"] = json!(900);
+    let save =
+        json!({"id":new["id"],"action":"feeds","revision":new["revision"],"settings":settings});
+    let mixed: Value = dash
+        .post_json("/api/mandates", &save)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(mixed["settings"], settings);
+    assert_eq!(roster(&dash)?[0], initial[0]);
+    fs::create_dir_all(home.join("sources"))?;
+    fs::write(home.join("sources/providers.json"), r#"["fed_funds"]"#)?;
+    let registry = dash.get_json("/api/feed-catalog")?;
+    let fed = registry["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "fed_funds")
+        .unwrap();
+    assert_eq!(fed["actions"][0]["missing"], json!(["yahoo"]));
+    let enable =
+        json!({"id":new["id"],"action":"enable","revision":mixed["revision"],"enabled":true});
+    assert_eq!(dash.post_json("/api/mandates", &enable)?.status(), 400);
+    assert_eq!(dash.post_json("/api/preview", &preview)?.status(), 400);
+    assert_eq!(roster(&dash)?[1], mixed);
     Ok(())
 }

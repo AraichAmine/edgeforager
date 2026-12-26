@@ -101,7 +101,7 @@ pub fn enter(work: Work) -> Result<Option<File>> {
             eprintln!("Outside working hours. Skipping this cycle.");
             return Ok(None);
         }
-        bail!("Outside working hours. Check Settings → Working hours.");
+        bail!("Outside working hours. Check Profile settings → Working hours.");
     }
     WORKER.store(true, Ordering::Relaxed);
     Ok(Some(workers))

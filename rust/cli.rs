@@ -112,6 +112,12 @@ struct Collection {
     /// Use event-moves alone for venue context. Add event-news for Google News on every catalogue scan.
     #[arg(long)]
     extras: Option<String>,
+    /// Comparison ETF for the tech-index feed (defaults to QQQ). Enables that feed.
+    #[arg(long, ignore_case = true)]
+    benchmark: Option<plan::Benchmark>,
+    /// Replace scheduled MCP actions with a JSON array of {provider,action,params}. Use [] to clear.
+    #[arg(long)]
+    plugins: Option<String>,
     /// Approved news feeds (fed,cpi,jobs,markets,hn,openai,anthropic,google-ai,huggingface,coreweave,oracle,lab-usage). Use an empty string to disable
     #[arg(long)]
     rss: Option<String>,
@@ -148,7 +154,11 @@ impl Collection {
                 .as_deref()
                 .map(split)
                 .unwrap_or_else(|| vec!["all".into()]);
-            s.markets = plan::select(&markets, &split(self.venues.as_deref().unwrap_or_default()))?;
+            s.markets = if markets.is_empty() && self.venues.is_none() {
+                vec![]
+            } else {
+                plan::select(&markets, &split(self.venues.as_deref().unwrap_or_default()))?
+            };
         }
         for (value, out) in [
             (&self.stocks, &mut s.stocks),
@@ -160,6 +170,16 @@ impl Collection {
         ] {
             if let Some(v) = value {
                 *out = split(v);
+            }
+        }
+        if let Some(plugins) = &self.plugins {
+            s.plugins = serde_json::from_str(plugins)?;
+            crate::sources::scheduled::check_access(&s.plugins)?;
+        }
+        if let Some(benchmark) = self.benchmark {
+            s.benchmark = benchmark;
+            if !s.extras.iter().any(|e| e == "tech-index") {
+                s.extras.push("tech-index".into());
             }
         }
         s.event_limit = self.event_limit.unwrap_or(s.event_limit);

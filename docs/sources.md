@@ -20,13 +20,33 @@ edgeforager sources snapshot recession --save
 
 4. **View it on the dashboard and customize providers.** Open or refresh the analyst’s **Findings** page:
    - Expand **Saved market data** to see the last saved snapshot, its timestamp, and any missing readings.
-   - Open **Data providers** to turn individual sources on or off.
+   - Open **Data providers & MCP** to turn individual sources on or off.
+
+## Schedule a provider
+
+Open **Mandates → + New mandate → Choose MCP providers**, or select an existing mandate and open **Data feeds → MCP providers**. These cards use the built-in connectors exposed by the Model Context Protocol server. Scheduling does not require an MCP client or a running server.
+
+1. Select a provider, choose an action and enter public parameters. For example, select **FRED → FRED signal** and enter `DGS10` for the series ID. Use **Add another** to request another series or action.
+2. Review the public preview and save the feeds. **Scan schedule** sets the interval. New mandates start paused. Enable the mandate and start research when ready.
+3. Open **Findings** for the latest readings. A provider-only mandate stores observations without analyst scoring. Add a market to include the readings as evidence for analysis. Standalone price alerts use a separate mandate.
+
+You can schedule up to 34 actions with 12 KB of public settings per mandate. Readings are bounded samples. The dashboard indicates unavailable or shortened responses. Public page fetching and the static FRED directory are excluded. A provider can still reject or rate-limit a request.
+
+The CLI accepts the same settings for the main mandate. This example previews a plan after saving it.
+
+```sh
+edgeforager collection --markets '' --hacker-news false --rss '' --extras '' \
+  --plugins '[{"provider":"fred","action":"fred_signal","params":{"series_id":"DGS10"}}]'
+edgeforager collect --dry-run
+```
 
 ## Choose data providers
 
-On the analyst’s **Findings** page, open **Data providers**. Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
+Open **Profile settings → Provider access** or **Findings → Data providers & MCP**. Expand **Available tools and snapshot topics** for the six read-only tools and nine topic IDs. **Connect an agent via MCP** shows the local setup. Expand a provider to see its action names, parameters and any disabled dependencies.
 
-Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). These settings are separate from the analyst’s collection plan.
+Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
+
+Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). A scheduled plan using a disabled provider or dependency is blocked until you restore access or remove that action. Built-in market feeds keep their existing permissions.
 
 Some feeds share a publisher or depend on another provider being enabled:
 

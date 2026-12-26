@@ -139,6 +139,29 @@ fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Result<TcpS
 
 pub struct RealHttp;
 
+// Each scheduled action owns a recorder. Merge buffers in plan order even
+// when multiple connectors are served concurrently.
+pub(super) struct RecordedHttp {
+    deadline: std::time::Instant,
+    writes: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+impl RecordedHttp {
+    pub fn new(deadline: std::time::Instant) -> Self {
+        Self {
+            deadline,
+            writes: Default::default(),
+        }
+    }
+    pub fn writes(self) -> Vec<Vec<u8>> {
+        self.writes.into_inner().unwrap()
+    }
+}
+impl Http for RecordedHttp {
+    fn read(&self, url: &str, opts: &RequestOpts<'_>) -> Result<Vec<u8>> {
+        RealHttp.request(url, opts, Some(self))
+    }
+}
+
 impl RealHttp {
     fn single_request(
         &self,
@@ -147,6 +170,7 @@ impl RealHttp {
         headers: &[(&str, &str)],
         limit: usize,
         prefix: bool,
+        capture: Option<&RecordedHttp>,
     ) -> Result<Vec<u8>> {
         let cfg = tls_config()?;
         let mut current = Url::parse(initial_url).context("Invalid URL")?;
@@ -211,6 +235,13 @@ impl RealHttp {
                 stream.write_all(b)?;
             }
             stream.flush()?;
+            if let Some(capture) = capture {
+                let mut bytes = head.into_bytes();
+                if let Some(b) = payload {
+                    bytes.extend_from_slice(b);
+                }
+                capture.writes.lock().unwrap().push(bytes);
+            }
 
             let mut input = BufReader::new(stream);
             let mut raw_headers = Vec::new();
@@ -237,6 +268,10 @@ impl RealHttp {
                     .map(str::trim)
             };
             if matches!(code, 301 | 302 | 303 | 307 | 308) {
+                ensure!(
+                    capture.is_none(),
+                    "Redirects disabled in the scheduled collector"
+                );
                 let loc = hdr("location").context("Redirect missing Location")?;
                 current = check_same_host_redirect(&current, loc)?;
                 if matches!(code, 301..=303) {
@@ -300,20 +335,42 @@ impl RealHttp {
 
 impl Http for RealHttp {
     fn read(&self, url: &str, opts: &RequestOpts<'_>) -> Result<Vec<u8>> {
+        self.request(url, opts, None)
+    }
+}
+
+impl RealHttp {
+    fn request(
+        &self,
+        url: &str,
+        opts: &RequestOpts<'_>,
+        capture: Option<&RecordedHttp>,
+    ) -> Result<Vec<u8>> {
         let full = build_url(url, &opts.query)?;
         let body_bytes = opts.body.as_ref().map(serde_json::to_vec).transpose()?;
         let limit = opts.limit.unwrap_or(DEFAULT_LIMIT);
+        let prior = capture.map_or(0, |c| c.writes.lock().unwrap().len());
         for attempt in 0..2 {
+            if let Some(c) = capture {
+                ensure!(
+                    c.deadline > std::time::Instant::now() && prior < 24,
+                    "Scheduled provider budget exceeded"
+                );
+            }
             match self.single_request(
                 &full,
                 body_bytes.as_deref(),
                 &opts.headers,
                 limit,
                 opts.prefix,
+                capture,
             ) {
                 Ok(data) => return Ok(data),
                 Err(err) => {
-                    if err.downcast_ref::<HttpError>().is_some()
+                    // Retry a scheduled GET only if it failed before recording
+                    // a request. Never replay a redirect or a provider response.
+                    if capture.is_some_and(|c| c.writes.lock().unwrap().len() != prior)
+                        || err.downcast_ref::<HttpError>().is_some()
                         || attempt > 0
                         || body_bytes.is_some()
                         || err.to_string().contains("Redirect outside")

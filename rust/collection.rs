@@ -50,8 +50,19 @@ impl Drop for Sandbox {
 }
 impl Sandbox {
     fn create() -> Result<Self> {
+        Self::for_plan(&[])
+    }
+    fn for_plan(plugins: &[crate::sources::scheduled::Plugin]) -> Result<Self> {
+        crate::sources::scheduled::check_access(plugins)?;
         let id = format!("ef-a-{}", &Uuid::new_v4().simple().to_string()[..14]);
-        let policy = root().join("policies/collector.yaml");
+        let mut policy = root().join("policies/collector.yaml");
+        let temp;
+        if !plugins.is_empty() {
+            temp = tempfile::tempdir()?;
+            let yaml = crate::sources::scheduled::policy(fs::read_to_string(policy)?, plugins)?;
+            policy = temp.path().join("collector.yaml");
+            fs::write(&policy, yaml)?;
+        }
         openshell(&[
             "sandbox",
             "create",
@@ -342,7 +353,7 @@ fn collecting(task: &str) -> Option<crate::activity::Marker> {
 pub fn live(p: &Plan, specialist: bool) -> Result<V> {
     let _collecting = collecting(p.asset());
     p.validate()?;
-    capture(&Sandbox::create()?, p, specialist, None, false)
+    capture(&Sandbox::for_plan(&p.plugins)?, p, specialist, None, false)
 }
 
 fn capture(
@@ -372,6 +383,7 @@ fn capture(
         }
     }
     let p = &request;
+    crate::sources::scheduled::check_access(&p.plugins)?;
     let mut data = sb.run(p, &id)?;
     if releases {
         for key in ["cpi", "jobs"] {
@@ -520,7 +532,7 @@ fn capture(
         }
     }
     ensure!(
-        p.base || !rows.is_empty(),
+        p.providers_only() || p.base || !rows.is_empty(),
         "No requested instruments returned. Feed errors: {}",
         data["errors"]
     );
@@ -819,7 +831,7 @@ impl Bursts {
     pub(crate) fn collect(&mut self, plan: &Plan, specialist: bool, defer: bool) -> Result<V> {
         plan.validate()?;
         let _collecting = collecting(plan.asset());
-        let sb = Sandbox::create()?;
+        let sb = Sandbox::for_plan(&plan.plugins)?;
         let bundle = capture(&sb, plan, specialist, None, defer)?;
         self.observe(sb, &bundle);
         Ok(bundle)

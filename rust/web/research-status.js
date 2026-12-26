@@ -40,5 +40,6 @@ function movesOnly(data) {
   // A public preview can have saved feeds before a profile exists.
   if (!data.activity.research.configured) return false;
   const active = data.mandates.filter((m) => m.enabled);
-  return active.length > 0 && active.every((m) => m.settings.extras.includes("event-moves"));
+  return active.length > 0 && active.every((m) => m.settings.extras.includes("event-moves") ||
+    (m.settings.markets?.length === 0 && m.settings.plugins?.length > 0));
 }

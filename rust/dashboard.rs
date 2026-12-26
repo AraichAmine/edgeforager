@@ -307,6 +307,45 @@ fn first_quotes(staged: &std::path::Path, last: &V) -> Option<V> {
     (!prices.is_empty()).then(|| json!(prices))
 }
 
+fn provider_notice(m: &crate::mandates::Mandate, bundle: &V) -> String {
+    use html_escape::encode_text as escape;
+    let mut html = format!(
+        r#"<article class="provider-results"><b>{} · Provider readings</b><small>{}</small>"#,
+        escape(&m.name),
+        escape(txt(&bundle["observed_utc"]))
+    );
+    for (i, plugin) in m.settings.plugins.iter().enumerate() {
+        let data = &bundle["supplement"][format!("plugin_{i}")]["data"];
+        let status = if data["unavailable"] == true || data["untrusted"] != true {
+            "Unavailable"
+        } else if data["truncated"] == true {
+            "Sample"
+        } else {
+            "Received"
+        };
+        let params = if plugin.params.is_empty() {
+            String::new()
+        } else {
+            json!(plugin.params).to_string()
+        };
+        let value = serde_json::to_string_pretty(&data["value"]).unwrap_or_default();
+        html.push_str(&format!(
+            r#"<details data-key="{}-{i}"><summary>{}.{} {} · {status}</summary><pre>{}</pre></details>"#,
+            crate::digest(&m.id),
+            escape(&plugin.provider),
+            escape(&plugin.action),
+            escape(&params),
+            escape(if data["untrusted"] == true {
+                value.as_str()
+            } else {
+                "No reading returned."
+            })
+        ));
+    }
+    html.push_str("</article>");
+    html
+}
+
 fn summary(limit: usize, act: V) -> Result<V> {
     let mut cards = cards()?;
     let roster = crate::mandates::load()?;
@@ -316,6 +355,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
     let mut runs = json!({});
     let mut latest_cards = vec![];
     let mut notices = String::new();
+    let mut readings = serde_json::Map::new();
     for m in &roster {
         let revision = m.revision();
         if let Ok(run) = read_json(
@@ -325,6 +365,17 @@ fn summary(limit: usize, act: V) -> Result<V> {
         ) && run["revision"] == revision
         {
             runs[&m.id] = run;
+        }
+        if m.enabled
+            && !m.settings.plugins.is_empty()
+            && let Some(id) = runs[&m.id]["snapshot_id"].as_str()
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && let Ok(bundle) = read_json(state().join("staged").join(format!("{id}.json")))
+        {
+            readings.insert(m.id.clone(), json!(provider_notice(m, &bundle)));
+            if m.settings.markets.is_empty() {
+                continue;
+            }
         }
         if m.enabled
             && m.settings.extras.iter().any(|e| e == "event-moves")
@@ -453,6 +504,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
     if cards.iter().any(|c| c["mandate_id"].is_string())
         || !latest_cards.is_empty()
         || !notices.is_empty()
+        || !readings.is_empty()
     {
         cards = latest_cards;
     }
@@ -513,7 +565,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters::counts(&state())?,"html":html,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters::counts(&state())?,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
@@ -564,6 +616,7 @@ fn update(path: &str, data: &V) -> Result<V> {
     }
     let settings: Settings = serde_json::from_value(data["settings"].clone())?;
     let plan = settings.plan("", true)?;
+    crate::sources::scheduled::check_access(&plan.plugins)?;
     if path == "/api/collection" {
         ensure!(
             serde_json::to_value(Settings::load()?)? == data["previous"],
@@ -738,6 +791,8 @@ fn route(
             concat!(
                 include_str!("web/style.css"),
                 "\n",
+                include_str!("web/feed-catalog.css"),
+                "\n",
                 include_str!("web/findings.css"),
                 "\n",
                 include_str!("web/swarm.css")
@@ -749,6 +804,9 @@ fn route(
         "/activity.js" => Reply::asset("text/javascript", include_bytes!("web/activity.js")),
         "/research-status.js" => {
             Reply::asset("text/javascript", include_bytes!("web/research-status.js"))
+        }
+        "/feed-catalog.js" => {
+            Reply::asset("text/javascript", include_bytes!("web/feed-catalog.js"))
         }
         "/app.js" => Reply::asset("text/javascript", include_bytes!("web/app.js")),
         "/timeline.js" => Reply::asset("text/javascript", include_bytes!("web/timeline.js")),
@@ -784,6 +842,10 @@ fn route(
         p if p.starts_with("/api/findings?") => Reply::dynamic(
             json_type,
             filters::page(&state(), &p["/api/findings?".len()..], limit)?,
+        ),
+        "/api/feed-catalog" => Reply::dynamic(
+            json_type,
+            serde_json::to_vec(&crate::sources::scheduled::catalogue()?)?,
         ),
         "/api/summary" => Reply::dynamic(json_type, summary_bytes(limit)?),
         _ => return Err(HttpError::new(404, "Unknown route")),

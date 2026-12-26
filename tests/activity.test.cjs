@@ -80,3 +80,12 @@ test("news gaps remain visible alongside price and delivery results", () => {
   assert.match(result(run).detail, /1 missing Kalshi trade history · 1 unmatched Kalshi prices · Missing prices/);
   assert.match(result(run).detail, /1 of 5 news topics available/);
 });
+test("provider-only runs show received counts without a verdict or a previous alert", () => {
+  const run = {status:"Partial provider data", provider_check:{received:1, requested:2}};
+  assert.equal(result(run,check).label, "Partial provider data");
+  assert.match(result(run,check).detail, /1 of 2/);
+  assert.equal(result(run,check).report, undefined);
+  run.status = "Completed";
+  run.provider_check.received = 2;
+  assert.equal(result(run,check).label, "Readings saved");
+});
