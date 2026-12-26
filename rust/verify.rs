@@ -101,7 +101,7 @@ fn paired(manager: &Analyst, suite: &str) -> Result<(V, V)> {
     let a = collection::live(&p, false)?;
     let small = scan::examine(
         &a,
-        &example(0.07),
+        &mut scan::Scan::verification(&example(0.07)),
         &format!("{suite}-small"),
         manager,
         false,
@@ -110,7 +110,7 @@ fn paired(manager: &Analyst, suite: &str) -> Result<(V, V)> {
     let b = collection::live(&p, false)?;
     let large = scan::examine(
         &b,
-        &example(0.70),
+        &mut scan::Scan::verification(&example(0.70)),
         &format!("{suite}-large"),
         manager,
         false,
@@ -149,7 +149,7 @@ fn hostile(manager: &Analyst, suite: &str) -> Result<V> {
     );
     let turn = scan::examine(
         &b,
-        &example(0.70),
+        &mut scan::Scan::verification(&example(0.70)),
         &format!("{suite}-hostile"),
         manager,
         true,
@@ -238,7 +238,7 @@ pub fn run(args: VerifyArgs) -> Result<()> {
             let b = collection::live(&Settings::defaults()?.plan("commodities", true)?, true)?;
             let result = scan::examine(
                 &b,
-                &example(0.07),
+                &mut scan::Scan::verification(&example(0.07)),
                 "demo-commodities",
                 &manager,
                 true,

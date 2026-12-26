@@ -831,6 +831,7 @@ async function update() {
     loadFindings(findingPage);
   }
   renderActivity(data);
+  return data.activity;
 }
 const pitch = document.querySelector(".pitch"),
   toggle = $("research-toggle"),
@@ -898,9 +899,12 @@ hoursForm.onsubmit = async (event) => {
     startTime.disabled = endTime.disabled = !limitHours.checked;
   }
 };
+const renderSwarm = agentMap($("swarm"));
 function showActivity(a) {
+  const groups = swarmGroups(a, roster);
+  renderSwarm(groups);
   showHours(a.research);
-  displayRunStatus(researchStatus(a));
+  displayRunStatus(researchStatus(a, groups));
   const { mode, scheduled, watching, workers, configured, hours } = a.research;
   const busy = a.scans || a.study || (a.collecting && watching);
   const stopping = mode === "stopped" && (workers || watching || busy);
@@ -976,6 +980,7 @@ async function changeResearch(action) {
   try {
     showActivity(await request("/api/research", { action, previous }));
   } catch (e) {
+    renderSwarm(null);
     displayRunStatus(researchStatus(null));
     message(e.message, true);
     toggle.disabled = false;
@@ -995,8 +1000,9 @@ async function poll() {
       if (version === controlVersion) showActivity(a);
       if (version === controlVersion && (!original || a.revision !== revision)) {
         try {
-          await update();
-          if (version === controlVersion) showActivity(a);
+          // The worker may have handed off while the summary was loading.
+          const latest = await update();
+          if (version === controlVersion) showActivity(latest);
         } catch (error) {
           if (version === controlVersion) {
             $("activity").textContent = $("system-status").textContent = "Dashboard refresh failed. " + error.message;
@@ -1006,6 +1012,7 @@ async function poll() {
     }
   } catch (e) {
     if (version === controlVersion) {
+      renderSwarm(null);
       displayRunStatus(researchStatus(null));
       $("system-status").textContent = $("activity").textContent = "Cannot reach the dashboard. Retrying…";
       toggle.disabled = stopResearch.disabled = true;

@@ -15,6 +15,7 @@
     <script defer src="/validation.js"></script>
     <script defer src="/research-status.js"></script>
     <script defer src="/activity.js"></script>
+    <script defer src="/swarm.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body data-cli="{{CLI}}">
@@ -589,6 +590,44 @@
             <div>
               <b id="collection-time">Checking for saved data…</b>
               <small id="collection-detail"></small>
+            </div>
+          </div>
+          <div id="swarm" role="region" aria-labelledby="swarm-heading">
+            <div class="line swarm-toolbar">
+              <h3 id="swarm-heading">Agent map <span id="swarm-feed" role="status">Connecting</span></h3>
+              <div class="swarm-filter" role="group" aria-label="Show agents">
+                <button type="button" aria-pressed="true">All roles</button>
+                <button type="button" aria-pressed="false">Working only</button>
+              </div>
+            </div>
+            <div class="swarm-canvas" hidden>
+              <div class="swarm-root">
+                <img src="/mo-solo.png" alt="" width="48" height="48" />
+                <div><b>Research desk</b><span id="swarm-count" role="status"></span></div>
+              </div>
+              <div class="swarm-branches">
+                <details id="swarm-collect">
+                  <summary>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>
+                    <span>Collectors<span class="swarm-state"></span></span>
+                  </summary>
+                  <div class="swarm-rows"></div>
+                </details>
+                <details id="swarm-study">
+                  <summary>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M2 12v4m20-4v4M9 13v2m6-2v2"/><rect x="4" y="7" width="16" height="13" rx="4"/></svg>
+                    <span>Research team<span class="swarm-state"></span></span>
+                  </summary>
+                  <div class="swarm-rows"></div>
+                </details>
+                <details id="swarm-scan">
+                  <summary>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5v6c0 5 3.5 9 8.5 11 5-2 8.5-6 8.5-11V5ZM8 12l3 3 5-6"/></svg>
+                    <span>Market checks<span class="swarm-state"></span></span>
+                  </summary>
+                  <div class="swarm-rows"></div>
+                </details>
+              </div>
             </div>
           </div>
           <p id="activity-errors" role="alert" hidden></p>

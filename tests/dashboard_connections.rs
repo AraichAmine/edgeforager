@@ -30,6 +30,7 @@ fn idle_connections_do_not_block_startup_scripts() -> anyhow::Result<()> {
             "validation.js",
             "research-status.js",
             "activity.js",
+            "swarm.js",
             "app.js",
         ];
         // Leave all connections open until the last response has arrived.

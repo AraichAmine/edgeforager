@@ -2,6 +2,7 @@ mod admission;
 pub(crate) mod prices;
 mod schedule;
 use crate::{
+    activity::{Marker, ScanPhase, Work},
     analyst::{self, Analyst},
     collection, decisions, now,
     plan::{Plan, Settings},
@@ -102,14 +103,49 @@ fn divergence_must_be_an_explicit_alternative() {
     );
     assert_eq!(relative_trigger("CRWV or ORCL must diverge from QQQ"), None);
 }
+// Track analyst startup as well as the turn itself. Verification suites
+// use synthetic profiles and do not represent a user's running scan.
+pub struct Scan<'a> {
+    profile: &'a V,
+    active: Option<Marker>,
+}
+impl<'a> Scan<'a> {
+    pub fn verification(profile: &'a V) -> Self {
+        Self {
+            profile,
+            active: None,
+        }
+    }
+    fn start(profile: &'a V) -> Result<Self> {
+        let active = Marker::start(scan_work(profile, ScanPhase::Preparing))?;
+        Ok(Self {
+            profile,
+            active: Some(active),
+        })
+    }
+    fn phase(&mut self, phase: ScanPhase) {
+        if let Some(active) = &mut self.active {
+            active.update(scan_work(self.profile, phase));
+        }
+    }
+}
+
+fn scan_work(profile: &V, phase: ScanPhase) -> Work {
+    Work::Scan {
+        phase,
+        mandate: profile["mandate_id"].as_str().map(str::to_owned),
+    }
+}
+
 pub fn examine(
     bundle: &V,
-    p: &V,
+    scan: &mut Scan,
     strategy: &str,
     manager: &Analyst,
     live_decision: bool,
     probe: bool,
 ) -> Result<V> {
+    let p = scan.profile;
     let verify = !decisions::production(strategy);
     let rules = if verify {
         decisions::default_rules()
@@ -189,24 +225,17 @@ pub fn examine(
     let (recall, outcomes) = decisions::scan_recall(bundle, strategy, &private)?;
     let input = json!({"bundle":bundle,"profile":private,"fit":fit,"alpha_metrics":alpha,"edge_rules":rules,"oms_context":oms,"recall":recall,"prior_outcomes":outcomes,"verification":verify});
     let scored = chrono::Utc::now();
-    let mut turn = manager.analyze(&input, live_decision, probe)?;
+    scan.phase(ScanPhase::Analyst);
+    let mut turn = manager.analyze(&input, live_decision, probe, scan.active.as_mut())?;
     turn["trace"]["scored_utc"] = json!(scored.to_rfc3339());
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
+    scan.phase(ScanPhase::Verifier);
     research::validation::check_scan(&input, &mut turn)?;
     let card = decisions::validate(&input, &turn, strategy)?;
     Ok(json!({"card":card,"probes":turn["probes"],"rules":rules}))
 }
-// Include analyst startup in the scan so a slow model load does not
-// look like idle time between collection and the first decision.
-fn scan_activity() -> Result<tempfile::NamedTempFile> {
-    let active = tempfile::Builder::new()
-        .prefix("scan-")
-        .tempfile_in(state().join("activity"))?;
-    active.as_file().lock()?;
-    Ok(active)
-}
 fn cycle(
-    p: &V,
+    scan: &mut Scan,
     plan: &Plan,
     strategy: &str,
     manager: &Analyst,
@@ -214,6 +243,7 @@ fn cycle(
     mut b: V,
     feed: Option<&Feed>,
 ) -> Result<V> {
+    let p = scan.profile;
     checks(p, plan, strategy)?;
     let priority = fs::File::options()
         .create(true)
@@ -239,7 +269,8 @@ fn cycle(
             .remove("content_sha256")
             .unwrap_or_default();
     }
-    let result = examine(&b, p, strategy, manager, live_decision, false)?;
+    let result = examine(&b, scan, strategy, manager, live_decision, false)?;
+    scan.phase(ScanPhase::Finishing);
     let later = if dex {
         feed.and_then(|f| f.confirmation(&result["card"]))
     } else {
@@ -296,10 +327,10 @@ pub fn run(a: Run) -> Result<()> {
     let region = a.bedrock_region.as_deref();
     analyst::validate_route(model(&p)?, region)?;
     if archived {
-        let _active = scan_activity()?;
+        let mut scan = Scan::start(&p)?;
         let manager = Analyst::new(model(&p)?, region)?;
         cycle(
-            &p,
+            &mut scan,
             &plan,
             &a.strategy,
             &manager,
@@ -637,6 +668,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                             && watch
                             && decisions::production(&a.strategy)
                         {
+                            let _active = Marker::start(scan_work(scoped, ScanPhase::Prices)).ok();
                             return decisions::movers::check(m, &bundle);
                         }
                         let summary = json!({"contracts":bundle["prices"].as_object().map(|v|v.len()),"feed_errors":bundle["feed_errors"]});
@@ -680,14 +712,14 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         }
                     }
                     checks(scoped, plan, &a.strategy)?;
-                    let _active = scan_activity()?;
+                    let mut scan = Scan::start(scoped)?;
                     let analyst = match &manager {
                         Some(existing) => existing,
                         None => manager
                             .insert(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?),
                     };
                     cycle(
-                        scoped,
+                        &mut scan,
                         plan,
                         &a.strategy,
                         analyst,

@@ -284,6 +284,7 @@ impl Sandbox {
         role: &str,
         timeout: u64,
         verify: bool,
+        mut active: Option<&mut Marker>,
     ) -> Result<V> {
         model.check()?;
         ensure!(
@@ -321,6 +322,7 @@ impl Sandbox {
         let mut reader = BufReader::new(proc.0.stdout.take().unwrap());
         writeln!(pipe, "{job}")?;
         let mut trace = trace::Trace::default();
+        let mut helpers = std::collections::HashMap::new();
         let mut completed = 0;
         let mut probes = json!({});
         let mut limits = false;
@@ -353,7 +355,18 @@ impl Sandbox {
                     let budget = Duration::from_secs(timeout);
                     let time = chat_budget(role, budget, start.elapsed())?;
                     let requested = Instant::now();
-                    let (stream, reply) = match model.chat(chat, time) {
+                    // Helper IDs are scoped to the current turn. A repeated
+                    // request from the same session keeps the same ordinal.
+                    let request = || model.chat(chat, time);
+                    let response = match active.as_deref_mut() {
+                        Some(marker) if actor != session => {
+                            let next = helpers.len() + 1;
+                            let number = *helpers.entry(actor.to_owned()).or_insert(next);
+                            marker.helper(number, request)
+                        }
+                        _ => request(),
+                    };
+                    let (stream, reply) = match response {
                         Err(e) if role == "research" && start.elapsed() >= budget => {
                             return Err(e.context(StudyWindowEnded));
                         }

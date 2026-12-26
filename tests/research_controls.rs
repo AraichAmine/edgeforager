@@ -189,6 +189,10 @@ exit 1
     wait_for(|| attempts() == 1);
     let activity = || dash.get_json("/mo.json");
     assert_eq!(activity()?["collecting"], true);
+    assert_eq!(
+        activity()?["jobs"],
+        json!([{"kind":"collect","task":"stocks"}])
+    );
     assert_eq!(activity()?["scans"], 0);
     let validation = fs::File::create(home.join("state/validation.lock"))?;
     validation.lock()?;

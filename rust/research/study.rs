@@ -7,6 +7,7 @@ use super::{
     register::{self, Plan},
     replay::{History, Idea, Window},
 };
+use crate::activity::{Marker, StudyPhase, Work};
 use crate::{analyst, now, profile, read_json, save_json, state};
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Utc};
@@ -216,10 +217,13 @@ fn execute(
     let activity = state().join("activity");
     fs::create_dir_all(&activity)?;
     fs::create_dir_all(&root)?;
-    let active = tempfile::Builder::new()
-        .prefix("study-")
-        .tempfile_in(activity)?;
-    active.as_file().lock()?;
+    let progress = |phase, completed| Work::Study {
+        phase,
+        agents: args.agents,
+        rounds: args.rounds,
+        completed,
+    };
+    let mut active = Marker::start(progress(StudyPhase::Preparing, 0))?;
     let dir = tempfile::Builder::new()
         .prefix("study-")
         .tempdir_in(root)?
@@ -286,7 +290,8 @@ fn execute(
                 } else {
                     PROMPT
                 };
-                let turn = team.turn(&dir, prompt, timeout, automatic)?;
+                active.update(progress(StudyPhase::Turn, notes.len() as u32));
+                let turn = team.turn(&dir, prompt, timeout, automatic, &mut active)?;
                 let finished = Utc::now();
                 let text = turn["text"]
                     .as_str()
@@ -356,6 +361,7 @@ fn execute(
             "submissions":notes.iter().map(|n|json!({"untrusted_text":n["text"],"replay":n["discovery"]})).collect::<Vec<_>>()});
         let budget = remaining();
         if budget >= 10 && !crate::stopping() {
+            active.update(progress(StudyPhase::Review, notes.len() as u32));
             match team.critique(&challenge, REVIEW, budget) {
                 Ok(turn) if turn["text"].as_str().is_some_and(|s| !s.trim().is_empty()) => {
                     review = turn
@@ -367,6 +373,7 @@ fn execute(
         } else {
             review = json!({"status":"no time remaining"})
         }
+        active.update(progress(StudyPhase::Saving, notes.len() as u32));
         Ok(manifest)
     })();
     if trigger.is_some() {

@@ -41,6 +41,12 @@ The single-plan commands `collection`, `collect` and `run` start from the first 
 
 ## Check research activity
 
+**Activity → Agent map** shows which collectors, research agents and market checks are working. Open a branch for details or choose **Working only** to hide idle roles. The map refreshes about every two seconds while the dashboard is visible. A short task can finish between updates. If the connection drops, the map hides until a fresh update arrives.
+
+![Simulated activity showing Agent 2 working while the collector fetches quotes and the analyst checks a separate mandate](agent-map.png)
+
+In a [multi-agent study](research-vault.md#start-a-study), agents take turns within each round. **Done** means the agent posted its contribution for this round. The reviewer takes a separate turn after the last round when time allows. Helper numbers identify local model requests within a lead’s turn. The map shows no prompts or responses. Completed studies appear under **Findings → Saved reports**.
+
 **Activity → Latest checks** lists each enabled mandate once, most recent check first. The scan interval is the configured frequency. Collection, model availability and working hours can affect when the next check finishes. Check and collection times use your browser’s local time. Working hours follow the research host’s clock.
 
 - **View decision** opens the report for that check. The row explains alert delivery when a matching record is available.

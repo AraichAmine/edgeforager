@@ -1,7 +1,7 @@
 "use strict";
 
 // A scheduled timer or a parked watcher is not evidence of a scan in progress.
-function researchStatus(activity) {
+function researchStatus(activity, groups) {
   if (!activity) return ["unknown", "Status unavailable", "Check connection"];
   const { mode, scheduled, watching, workers, configured, validating, hours } = activity.research;
   const { scans, study, collecting } = activity;
@@ -14,8 +14,14 @@ function researchStatus(activity) {
     return ["pending", "Pausing", "Finishing current work"];
   if (validating) return ["running", "Running", "Testing an idea"];
   if (scans && study) return ["running", "Running", "Scan and study"];
-  if (scans) return ["running", "Running", "Analysing a scan"];
-  if (study) return ["running", "Running", "Studying history"];
+  if (scans) {
+    const stage = scans === 1 && groups?.scan.rows[0]?.name;
+    return ["running", "Running", stage || "Analysing a scan"];
+  }
+  if (study) {
+    const actor = groups?.study.rows.find(row => row.state === "Working")?.name;
+    return ["running", "Running", actor || "Studying history"];
+  }
   if (collecting) return ["running", "Running", "Collecting data"];
   if (mode === "stopped") return ["off", "Stopped", "Research off"];
   if (mode === "paused") return ["paused", "Paused", "Research on hold"];
