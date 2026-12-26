@@ -1,0 +1,678 @@
+//! Read-only analytical and adversarial query interface over the warehouse or
+//! a materialized OpenShell B PiT slice (`slice_b.sqlite3`).
+
+use anyhow::{Result, ensure};
+use clap::{Parser, Subcommand};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value as V, json};
+
+#[derive(Parser)]
+#[command(name = "warehouse")]
+struct QueryCli {
+    #[command(subcommand)]
+    cmd: QueryCmd,
+}
+
+#[derive(Subcommand)]
+enum QueryCmd {
+    /// Inspect available instruments, date ranges and coverage gaps
+    Coverage,
+    /// Return point-in-time price series and overlapping coverage gaps
+    Series {
+        #[arg(long)]
+        instrument: String,
+        #[arg(long)]
+        since: Option<i64>,
+        #[arg(long)]
+        before: Option<i64>,
+        #[arg(long, default_value_t = 200, value_parser = clap::value_parser!(u32).range(1..=2000))]
+        limit: u32,
+    },
+    /// Return executable liquidity & slippage distribution at a target USD size
+    Depth {
+        #[arg(long)]
+        instrument: String,
+        #[arg(long, value_parser = ["buy", "sell"])]
+        side: String,
+        #[arg(long)]
+        size_usd: f64,
+        #[arg(long)]
+        since: Option<i64>,
+        #[arg(long)]
+        before: Option<i64>,
+    },
+    /// Full-text search (FTS5) over the latest visible version of clean documents
+    Search {
+        query: String,
+        #[arg(long)]
+        doc_type: Option<String>,
+        #[arg(long)]
+        list_tag: Option<String>,
+        #[arg(long)]
+        since: Option<i64>,
+        #[arg(long)]
+        before: Option<i64>,
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=50))]
+        limit: u32,
+    },
+    /// Measure X/social posting & repost velocity z-score against a rolling baseline
+    SocialVelocity {
+        #[arg(long)]
+        list_tag: String,
+        #[arg(long)]
+        topic_tag: Option<String>,
+        #[arg(long)]
+        as_of: i64,
+        #[arg(long, default_value_t = 3600)]
+        window_seconds: i64,
+        #[arg(long, default_value_t = 14)]
+        baseline_days: i64,
+    },
+    /// Adversarial Skeptic check: did the market move BEFORE the social burst?
+    LeadLag {
+        #[arg(long)]
+        list_tag: String,
+        #[arg(long)]
+        topic_tag: String,
+        #[arg(long)]
+        instrument: String,
+        #[arg(long)]
+        since: i64,
+        #[arg(long)]
+        before: i64,
+        #[arg(long, default_value_t = 1.0)]
+        min_move_pct: f64,
+        #[arg(long, default_value_t = -0.35, allow_negative_numbers = true)]
+        max_sentiment: f64,
+    },
+    /// Query settled ground-truth outcomes
+    Outcomes {
+        #[arg(long)]
+        instrument: Option<String>,
+        #[arg(long)]
+        outcome_type: Option<String>,
+        #[arg(long)]
+        before: Option<i64>,
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=500))]
+        limit: u32,
+    },
+}
+
+fn slice_cutoff(db: &Connection) -> Result<Option<i64>> {
+    let raw: Option<String> = db
+        .query_row(
+            "SELECT value FROM schema_meta WHERE key = 'slice_cutoff_ts'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(raw.and_then(|s| s.parse::<i64>().ok()))
+}
+
+fn clamp_before(requested: Option<i64>, ceiling: Option<i64>) -> i64 {
+    match (requested, ceiling) {
+        (Some(r), Some(c)) => r.min(c),
+        (Some(r), None) => r,
+        (None, Some(c)) => c,
+        (None, None) => i64::MAX,
+    }
+}
+
+pub(crate) fn run(db: &Connection, args: &[String], ceiling: Option<i64>) -> Result<V> {
+    let parsed = QueryCli::try_parse_from(args)?;
+    let hard_ceiling = match (ceiling, slice_cutoff(db)?) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    match parsed.cmd {
+        QueryCmd::Coverage => coverage(db, hard_ceiling),
+        QueryCmd::Series {
+            instrument,
+            since,
+            before,
+            limit,
+        } => series(
+            db,
+            &instrument,
+            since.unwrap_or(0),
+            clamp_before(before, hard_ceiling),
+            limit,
+        ),
+        QueryCmd::Depth {
+            instrument,
+            side,
+            size_usd,
+            since,
+            before,
+        } => depth(
+            db,
+            &instrument,
+            &side,
+            size_usd,
+            since.unwrap_or(0),
+            clamp_before(before, hard_ceiling),
+        ),
+        QueryCmd::Search {
+            query,
+            doc_type,
+            list_tag,
+            since,
+            before,
+            limit,
+        } => search(
+            db,
+            &query,
+            doc_type.as_deref(),
+            list_tag.as_deref(),
+            since.unwrap_or(0),
+            clamp_before(before, hard_ceiling),
+            limit,
+        ),
+        QueryCmd::SocialVelocity {
+            list_tag,
+            topic_tag,
+            as_of,
+            window_seconds,
+            baseline_days,
+        } => {
+            let effective_as_of = clamp_before(Some(as_of), hard_ceiling);
+            social_velocity(
+                db,
+                &list_tag,
+                topic_tag.as_deref(),
+                effective_as_of,
+                window_seconds,
+                baseline_days,
+            )
+        }
+        QueryCmd::LeadLag {
+            list_tag,
+            topic_tag,
+            instrument,
+            since,
+            before,
+            min_move_pct,
+            max_sentiment,
+        } => lead_lag(
+            db,
+            &list_tag,
+            &topic_tag,
+            &instrument,
+            since,
+            clamp_before(Some(before), hard_ceiling),
+            min_move_pct,
+            max_sentiment,
+        ),
+        QueryCmd::Outcomes {
+            instrument,
+            outcome_type,
+            before,
+            limit,
+        } => outcomes(
+            db,
+            instrument.as_deref(),
+            outcome_type.as_deref(),
+            clamp_before(before, hard_ceiling),
+            limit,
+        ),
+    }
+}
+
+fn coverage(db: &Connection, ceiling: Option<i64>) -> Result<V> {
+    let mut stmt = db.prepare(
+        "SELECT i.instrument_id, i.asset_class, i.venue, i.symbol,
+                COUNT(o.id), MIN(o.event_ts), MAX(o.event_ts)
+         FROM instruments i
+         LEFT JOIN observations o ON o.instrument_id = i.instrument_id
+         GROUP BY i.instrument_id
+         ORDER BY i.asset_class, i.instrument_id",
+    )?;
+    let mut instruments = Vec::new();
+    for r in stmt.query_map([], |row| {
+        Ok(json!({
+            "instrument_id": row.get::<_, String>(0)?,
+            "asset_class": row.get::<_, String>(1)?,
+            "venue": row.get::<_, String>(2)?,
+            "symbol": row.get::<_, String>(3)?,
+            "observations": row.get::<_, i64>(4)?,
+            "earliest_event_ts": row.get::<_, Option<i64>>(5)?,
+            "latest_event_ts": row.get::<_, Option<i64>>(6)?,
+        }))
+    })? {
+        instruments.push(r?);
+    }
+    let mut gap_stmt = db.prepare(
+        "SELECT feed, start_ts, end_ts, reason FROM coverage_gaps ORDER BY start_ts DESC LIMIT 25",
+    )?;
+    let mut gaps = Vec::new();
+    for r in gap_stmt.query_map([], |row| {
+        Ok(json!({
+            "feed": row.get::<_, String>(0)?,
+            "start_ts": row.get::<_, i64>(1)?,
+            "end_ts": row.get::<_, i64>(2)?,
+            "reason": row.get::<_, String>(3)?,
+        }))
+    })? {
+        gaps.push(r?);
+    }
+    Ok(json!({
+        "slice_cutoff_ts": ceiling,
+        "instruments": instruments,
+        "recent_coverage_gaps": gaps,
+    }))
+}
+
+fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32) -> Result<V> {
+    let mut stmt = db.prepare(
+        "SELECT event_ts, seen_ts, mid, bid, ask, volume_24h, snapshot_id
+         FROM observations
+         WHERE instrument_id = ?1 AND seen_ts >= ?2 AND seen_ts <= ?3
+         ORDER BY event_ts DESC, seen_ts DESC
+         LIMIT ?4",
+    )?;
+    let mut rows = Vec::new();
+    for r in stmt.query_map(params![instrument, since, before, limit], |row| {
+        Ok(json!({
+            "event_ts": row.get::<_, i64>(0)?,
+            "seen_ts": row.get::<_, i64>(1)?,
+            "mid": row.get::<_, Option<f64>>(2)?,
+            "bid": row.get::<_, Option<f64>>(3)?,
+            "ask": row.get::<_, Option<f64>>(4)?,
+            "volume_24h": row.get::<_, Option<f64>>(5)?,
+            "snapshot_id": row.get::<_, String>(6)?,
+        }))
+    })? {
+        rows.push(r?);
+    }
+    rows.reverse();
+    let mut gap_stmt = db.prepare(
+        "SELECT feed, start_ts, end_ts, reason FROM coverage_gaps
+         WHERE end_ts >= ?1 AND start_ts <= ?2
+         ORDER BY start_ts",
+    )?;
+    let mut gaps = Vec::new();
+    for r in gap_stmt.query_map(params![since, before], |row| {
+        Ok(json!({
+            "feed": row.get::<_, String>(0)?,
+            "start_ts": row.get::<_, i64>(1)?,
+            "end_ts": row.get::<_, i64>(2)?,
+            "reason": row.get::<_, String>(3)?,
+        }))
+    })? {
+        gaps.push(r?);
+    }
+    Ok(json!({
+        "instrument_id": instrument,
+        "since": since,
+        "before": before,
+        "count": rows.len(),
+        "rows": rows,
+        "coverage_gaps": gaps,
+    }))
+}
+
+fn depth(
+    db: &Connection,
+    instrument: &str,
+    side: &str,
+    size_usd: f64,
+    since: i64,
+    before: i64,
+) -> Result<V> {
+    ensure!(
+        size_usd.is_finite() && size_usd > 0.0,
+        "size_usd must be positive"
+    );
+    let mut stmt = db.prepare(
+        "SELECT event_ts, seen_ts, size_usd, avg_fill, slippage_bps
+         FROM orderbook_buckets
+         WHERE instrument_id = ?1 AND side = ?2 AND size_usd >= ?3
+           AND seen_ts >= ?4 AND seen_ts <= ?5
+         ORDER BY size_usd ASC, seen_ts DESC
+         LIMIT 200",
+    )?;
+    let mut slips = Vec::new();
+    let mut latest = V::Null;
+    for r in stmt.query_map(params![instrument, side, size_usd, since, before], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, f64>(2)?,
+            row.get::<_, f64>(3)?,
+            row.get::<_, f64>(4)?,
+        ))
+    })? {
+        let (event_ts, seen_ts, bucket_usd, avg_fill, slip) = r?;
+        if latest.is_null() {
+            latest = json!({
+                "event_ts": event_ts,
+                "seen_ts": seen_ts,
+                "bucket_size_usd": bucket_usd,
+                "avg_fill": avg_fill,
+                "slippage_bps": slip,
+            });
+        }
+        slips.push(slip);
+    }
+    slips.sort_by(|a, b| a.total_cmp(b));
+    let median = if slips.is_empty() {
+        None
+    } else {
+        Some(slips[slips.len() / 2])
+    };
+    let p90 = if slips.is_empty() {
+        None
+    } else {
+        Some(slips[((slips.len() - 1) * 9) / 10])
+    };
+    Ok(json!({
+        "instrument_id": instrument,
+        "side": side,
+        "requested_size_usd": size_usd,
+        "samples": slips.len(),
+        "median_slippage_bps": median,
+        "p90_slippage_bps": p90,
+        "latest": latest,
+    }))
+}
+
+fn search(
+    db: &Connection,
+    query: &str,
+    doc_type: Option<&str>,
+    list_tag: Option<&str>,
+    since: i64,
+    before: i64,
+    limit: u32,
+) -> Result<V> {
+    ensure!(
+        !query.trim().is_empty() && query.len() <= 128,
+        "Query must be 1..=128 bytes"
+    );
+    // Quote the literal term for FTS5 safety against syntax injection.
+    let fts_query = format!("\"{}\"", query.replace('"', "\"\""));
+    let mut stmt = db.prepare(
+        "SELECT d.id, d.doc_type, d.source, d.external_id, d.version, d.published_ts, d.seen_ts,
+                d.title, d.body, a.handle, a.list_tag,
+                (SELECT m.reposts FROM social_metrics m WHERE m.doc_id = d.id AND m.seen_ts <= ?3 ORDER BY m.seen_ts DESC LIMIT 1) AS reposts
+         FROM documents_fts f
+         JOIN documents d ON d.id = f.rowid
+         LEFT JOIN social_authors a ON a.author_id = d.author_id
+         WHERE documents_fts MATCH ?1
+           AND d.seen_ts >= ?2 AND d.seen_ts <= ?3
+           AND d.triage_status = 'clean'
+           AND (d.deleted_seen_ts IS NULL OR d.deleted_seen_ts > ?3)
+           AND NOT EXISTS (
+               SELECT 1 FROM documents newer
+               WHERE newer.source = d.source AND newer.external_id = d.external_id
+                 AND newer.version > d.version AND newer.seen_ts <= ?3
+           )
+           AND (?4 IS NULL OR d.doc_type = ?4)
+           AND (?5 IS NULL OR a.list_tag = ?5)
+         ORDER BY d.seen_ts DESC
+         LIMIT ?6",
+    )?;
+    let mut hits = Vec::new();
+    for r in stmt.query_map(
+        params![fts_query, since, before, doc_type, list_tag, limit],
+        |row| {
+            Ok(json!({
+                "doc_id": row.get::<_, i64>(0)?,
+                "doc_type": row.get::<_, String>(1)?,
+                "source": row.get::<_, String>(2)?,
+                "external_id": row.get::<_, String>(3)?,
+                "version": row.get::<_, i64>(4)?,
+                "published_ts": row.get::<_, i64>(5)?,
+                "seen_ts": row.get::<_, i64>(6)?,
+                "title": row.get::<_, String>(7)?,
+                "body": row.get::<_, String>(8)?,
+                "handle": row.get::<_, Option<String>>(9)?,
+                "list_tag": row.get::<_, Option<String>>(10)?,
+                "reposts_at_cutoff": row.get::<_, Option<i64>>(11)?,
+                "untrusted": true,
+            }))
+        },
+    )? {
+        hits.push(r?);
+    }
+    Ok(json!({
+        "query": query,
+        "before": before,
+        "returned": hits.len(),
+        "untrusted": true,
+        "hits": hits,
+    }))
+}
+
+pub(crate) fn social_velocity(
+    db: &Connection,
+    list_tag: &str,
+    topic_tag: Option<&str>,
+    as_of: i64,
+    window_seconds: i64,
+    baseline_days: i64,
+) -> Result<V> {
+    ensure!(
+        window_seconds >= 60 && baseline_days >= 1,
+        "Invalid velocity window"
+    );
+    let baseline_start = as_of - baseline_days * 86400;
+    let bucket_count = ((as_of - baseline_start) / window_seconds).max(1) as usize;
+
+    // Fetch latest visible version of clean posts from this list_tag up to as_of,
+    // avoiding double-counting edited posts, with pre-cutoff signal & engagement.
+    let mut stmt = db.prepare(
+        "SELECT d.id, d.seen_ts,
+                COALESCE((SELECT m.reposts FROM social_metrics m WHERE m.doc_id = d.id AND m.seen_ts <= ?2 ORDER BY m.seen_ts DESC LIMIT 1), 0),
+                (SELECT s.sentiment FROM document_signals s WHERE s.doc_id = d.id AND s.scored_ts <= ?2 AND (?3 IS NULL OR s.topic_tag = ?3) ORDER BY s.scored_ts DESC LIMIT 1)
+         FROM documents d
+         JOIN social_authors a ON a.author_id = d.author_id
+         WHERE a.list_tag = ?1
+           AND d.triage_status = 'clean'
+           AND (d.deleted_seen_ts IS NULL OR d.deleted_seen_ts > ?2)
+           AND NOT EXISTS (
+               SELECT 1 FROM documents newer
+               WHERE newer.source = d.source AND newer.external_id = d.external_id
+                 AND newer.version > d.version AND newer.seen_ts <= ?2
+           )
+           AND d.seen_ts > ?4 AND d.seen_ts <= ?2",
+    )?;
+
+    let mut post_buckets = vec![0.0_f64; bucket_count];
+    let mut repost_buckets = vec![0.0_f64; bucket_count];
+    let mut current_sentiments = Vec::new();
+    let current_start = as_of - window_seconds;
+
+    for r in stmt.query_map(params![list_tag, as_of, topic_tag, baseline_start], |row| {
+        Ok((
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, Option<f64>>(3)?,
+        ))
+    })? {
+        let (seen_ts, reposts, sentiment) = r?;
+        if topic_tag.is_some() && sentiment.is_none() {
+            continue;
+        }
+        let idx =
+            (((seen_ts - baseline_start - 1) / window_seconds) as usize).min(bucket_count - 1);
+        post_buckets[idx] += 1.0;
+        repost_buckets[idx] += reposts as f64;
+        if seen_ts > current_start
+            && let Some(s) = sentiment
+        {
+            current_sentiments.push(s);
+        }
+    }
+
+    let current_posts = *post_buckets.last().unwrap_or(&0.0);
+    let current_reposts = *repost_buckets.last().unwrap_or(&0.0);
+    let history_posts = &post_buckets[..bucket_count.saturating_sub(1)];
+    let (mean_posts, std_posts) = mean_std(history_posts);
+    let z_posts = if std_posts > 1e-9 {
+        (current_posts - mean_posts) / std_posts
+    } else if current_posts > mean_posts {
+        current_posts - mean_posts
+    } else {
+        0.0
+    };
+    let avg_sentiment = if current_sentiments.is_empty() {
+        None
+    } else {
+        Some(current_sentiments.iter().sum::<f64>() / current_sentiments.len() as f64)
+    };
+
+    Ok(json!({
+        "list_tag": list_tag,
+        "topic_tag": topic_tag,
+        "as_of": as_of,
+        "window_seconds": window_seconds,
+        "baseline_buckets": history_posts.len(),
+        "current_posts": current_posts as u64,
+        "current_reposts": current_reposts as u64,
+        "baseline_mean_posts": (mean_posts * 1000.0).round() / 1000.0,
+        "baseline_std_posts": (std_posts * 1000.0).round() / 1000.0,
+        "velocity_z": (z_posts * 1000.0).round() / 1000.0,
+        "avg_sentiment": avg_sentiment.map(|s| (s * 1000.0).round() / 1000.0),
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lead_lag(
+    db: &Connection,
+    list_tag: &str,
+    topic_tag: &str,
+    instrument: &str,
+    since: i64,
+    before: i64,
+    min_move_pct: f64,
+    max_sentiment: f64,
+) -> Result<V> {
+    // 1. Find earliest qualifying social signal in [since, before].
+    let first_social: Option<(i64, i64, f64)> = db
+        .query_row(
+            "SELECT d.published_ts, s.scored_ts, s.sentiment
+             FROM document_signals s
+             JOIN documents d ON d.id = s.doc_id
+             JOIN social_authors a ON a.author_id = d.author_id
+             WHERE a.list_tag = ?1
+               AND s.topic_tag = ?2
+               AND s.sentiment <= ?3
+               AND d.triage_status = 'clean'
+               AND s.scored_ts >= ?4 AND s.scored_ts <= ?5
+             ORDER BY s.scored_ts ASC
+             LIMIT 1",
+            params![list_tag, topic_tag, max_sentiment, since, before],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+
+    // 2. Find baseline market price at/before `since`, then earliest >= min_move_pct jump.
+    let base_price: Option<f64> = db
+        .query_row(
+            "SELECT mid FROM observations
+             WHERE instrument_id = ?1 AND seen_ts <= ?2 AND mid IS NOT NULL
+             ORDER BY event_ts DESC LIMIT 1",
+            params![instrument, since],
+            |r| r.get(0),
+        )
+        .optional()?;
+
+    let mut first_move: Option<(i64, i64, f64)> = None;
+    if let Some(p0) = base_price.filter(|p| *p > 0.0) {
+        let mut stmt = db.prepare(
+            "SELECT event_ts, seen_ts, mid FROM observations
+             WHERE instrument_id = ?1 AND seen_ts >= ?2 AND seen_ts <= ?3 AND mid IS NOT NULL
+             ORDER BY event_ts ASC",
+        )?;
+        for r in stmt.query_map(params![instrument, since, before], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, f64>(2)?,
+            ))
+        })? {
+            let (ets, sts, mid) = r?;
+            let pct = ((mid - p0) / p0) * 100.0;
+            if pct.abs() >= min_move_pct {
+                first_move = Some((ets, sts, pct));
+                break;
+            }
+        }
+    }
+
+    let (lead_seconds, verdict) = match (first_social, first_move) {
+        (Some((_, s_ts, _)), Some((_, m_ts, _))) => {
+            let delta = m_ts - s_ts;
+            let v = if delta > 0 {
+                "SOCIAL_LEADS_MARKET"
+            } else if delta < 0 {
+                "REVERSE_CAUSALITY_MARKET_LED"
+            } else {
+                "SIMULTANEOUS"
+            };
+            (Some(delta), v)
+        }
+        (Some(_), None) => (None, "SOCIAL_WITHOUT_MARKET_MOVE"),
+        (None, Some(_)) => (None, "MARKET_WITHOUT_SOCIAL_SIGNAL"),
+        (None, None) => (None, "NO_EVENT"),
+    };
+
+    Ok(json!({
+        "list_tag": list_tag,
+        "topic_tag": topic_tag,
+        "instrument_id": instrument,
+        "window": [since, before],
+        "first_social": first_social.map(|(p, s, sent)| json!({"published_ts": p, "scored_ts": s, "sentiment": sent})),
+        "first_market_move": first_move.map(|(e, s, pct)| json!({"event_ts": e, "seen_ts": s, "move_pct": (pct * 1000.0).round() / 1000.0})),
+        "lead_seconds": lead_seconds,
+        "verdict": verdict,
+    }))
+}
+
+fn outcomes(
+    db: &Connection,
+    instrument: Option<&str>,
+    outcome_type: Option<&str>,
+    before: i64,
+    limit: u32,
+) -> Result<V> {
+    let mut stmt = db.prepare(
+        "SELECT instrument_id, ref_event_ts, resolved_ts, seen_ts, outcome_type, value, source_note
+         FROM outcomes
+         WHERE seen_ts <= ?1
+           AND (?2 IS NULL OR instrument_id = ?2)
+           AND (?3 IS NULL OR outcome_type = ?3)
+         ORDER BY seen_ts DESC
+         LIMIT ?4",
+    )?;
+    let mut rows = Vec::new();
+    for r in stmt.query_map(params![before, instrument, outcome_type, limit], |row| {
+        Ok(json!({
+            "instrument_id": row.get::<_, String>(0)?,
+            "ref_event_ts": row.get::<_, i64>(1)?,
+            "resolved_ts": row.get::<_, i64>(2)?,
+            "seen_ts": row.get::<_, i64>(3)?,
+            "outcome_type": row.get::<_, String>(4)?,
+            "value": row.get::<_, f64>(5)?,
+            "source_note": row.get::<_, String>(6)?,
+        }))
+    })? {
+        rows.push(r?);
+    }
+    Ok(json!({
+        "before": before,
+        "count": rows.len(),
+        "outcomes": rows,
+    }))
+}
+
+fn mean_std(xs: &[f64]) -> (f64, f64) {
+    if xs.is_empty() {
+        return (0.0, 0.0);
+    }
+    let n = xs.len() as f64;
+    let mean = xs.iter().sum::<f64>() / n;
+    let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n;
+    (mean, var.sqrt())
+}

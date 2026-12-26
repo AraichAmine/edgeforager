@@ -1,0 +1,698 @@
+//! Append-only, bitemporal ingestion into the local warehouse.
+//!
+//! Supports:
+//! - Live/archive EdgeForager snapshot bundles (`ingest_bundle`),
+//! - X / social JSONL feeds with engagement snapshots, edits, deletions and
+//!   optional pre-scored NLP signals (`import_x_jsonl_file`),
+//! - Historical market observations CSV (`import_observations_csv_file`),
+//! - Settled ground-truth outcomes JSONL (`import_outcomes_jsonl_file`).
+
+use crate::digest;
+use anyhow::{Context, Result, ensure};
+use chrono::DateTime;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde_json::{Value as V, json};
+use std::{
+    fs::File,
+    io::{BufRead, BufReader},
+    path::Path,
+};
+
+fn parse_rfc3339(v: &V) -> Option<i64> {
+    DateTime::parse_from_rfc3339(v.as_str()?)
+        .ok()
+        .map(|d| d.timestamp())
+}
+
+fn upsert_instrument(
+    tx: &Transaction<'_>,
+    instrument_id: &str,
+    asset_class: &str,
+    venue: &str,
+    symbol: &str,
+    metadata: &V,
+    first_seen_ts: i64,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO instruments(instrument_id, asset_class, venue, symbol, metadata_json, first_seen_ts)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(instrument_id) DO UPDATE SET
+           metadata_json = CASE WHEN excluded.metadata_json != '{}' THEN excluded.metadata_json ELSE instruments.metadata_json END,
+           first_seen_ts = MIN(instruments.first_seen_ts, excluded.first_seen_ts)",
+        params![
+            instrument_id,
+            asset_class,
+            venue,
+            symbol,
+            metadata.to_string(),
+            first_seen_ts
+        ],
+    )?;
+    Ok(())
+}
+
+/// Normalize and append an EdgeForager snapshot bundle into the warehouse.
+/// Safe to call as a dual-write hook from `collection::stage()`.
+pub(crate) fn ingest_bundle(db: &mut Connection, bundle: &V) -> Result<V> {
+    let snapshot_id = bundle["snapshot_id"]
+        .as_str()
+        .context("Bundle missing snapshot_id")?;
+    let asset_class = bundle["asset_class"].as_str().unwrap_or("unknown");
+    let seen_ts = parse_rfc3339(&bundle["first_seen_utc"])
+        .or_else(|| parse_rfc3339(&bundle["observed_utc"]))
+        .or_else(|| bundle["block"].as_i64())
+        .context("Bundle missing timestamp")?;
+    let observed_ts = parse_rfc3339(&bundle["observed_utc"])
+        .unwrap_or(seen_ts)
+        .min(seen_ts);
+
+    let tx = db.transaction()?;
+    let mut obs_count = 0u64;
+    let mut ob_count = 0u64;
+    let mut doc_count = 0u64;
+    let mut gap_count = 0u64;
+
+    // 1. Standard instruments array (equities, commodities, prediction markets)
+    for row in bundle["instruments"].as_array().into_iter().flatten() {
+        let Some(symbol) = row["symbol"].as_str() else {
+            continue;
+        };
+        let Some(price) = row["price"].as_f64().filter(|p| p.is_finite()) else {
+            continue;
+        };
+        let venue = row["venue"]
+            .as_str()
+            .or_else(|| bundle["venue"].as_str())
+            .unwrap_or(asset_class);
+        let row_asset = row["asset_class"].as_str().unwrap_or(asset_class);
+        let instrument_id = format!("{venue}:{symbol}");
+        let event_ts = row["observed_ts"]
+            .as_i64()
+            .filter(|&t| t > 0 && t <= seen_ts + 5)
+            .unwrap_or(observed_ts);
+
+        let metadata = json!({
+            "currency": row["currency"],
+            "name": row["name"],
+            "outcome_name": row["outcome_name"],
+            "market_id": row["market_id"],
+            "event_id": row["event_id"],
+            "end_ts": row["end_ts"],
+            "rules_sha256": row["rules_sha256"],
+        });
+        upsert_instrument(
+            &tx,
+            &instrument_id,
+            row_asset,
+            venue,
+            symbol,
+            &metadata,
+            seen_ts,
+        )?;
+
+        let spread = row["spread"]
+            .as_f64()
+            .filter(|s| s.is_finite() && *s >= 0.0);
+        let bid = row["bid"]
+            .as_f64()
+            .filter(|v| v.is_finite())
+            .or_else(|| spread.map(|s| price - s * 0.5));
+        let ask = row["ask"]
+            .as_f64()
+            .filter(|v| v.is_finite())
+            .or_else(|| spread.map(|s| price + s * 0.5));
+        let volume_24h = row["volume_24h"]
+            .as_f64()
+            .or_else(|| row["volume"].as_f64())
+            .filter(|v| v.is_finite());
+
+        tx.execute(
+            "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                instrument_id,
+                event_ts,
+                seen_ts,
+                snapshot_id,
+                price,
+                bid,
+                ask,
+                volume_24h,
+                json!({
+                    "change_pct": row["change_pct"],
+                    "metadata_updated_ts": row["metadata_updated_ts"],
+                })
+                .to_string(),
+            ],
+        )?;
+        obs_count += 1;
+    }
+
+    // 2. Base DEX raw_quotes if present
+    if let Some(raw) = bundle["raw_quotes"].as_object()
+        && let Some(block_ts) = raw.get("t").and_then(V::as_i64).filter(|&t| t > 0)
+    {
+        let event_ts = block_ts.min(seen_ts);
+        let instrument_id = "base-dex:WETH-USDC";
+        upsert_instrument(
+            &tx,
+            instrument_id,
+            "crypto",
+            "base-dex",
+            "WETH-USDC",
+            &json!({"pools": ["U1", "U5", "P1", "P5"]}),
+            seen_ts,
+        )?;
+        let mid = bundle["deterministic_calc"]["spot_mid_usdc"]
+            .as_f64()
+            .filter(|v| v.is_finite());
+        tx.execute(
+            "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, ?6)",
+            params![
+                instrument_id,
+                event_ts,
+                seen_ts,
+                snapshot_id,
+                mid,
+                json!({"block": raw.get("b"), "calc": bundle["deterministic_calc"]}).to_string()
+            ],
+        )?;
+        obs_count += 1;
+    }
+
+    // 3. Supplemental orderbook depth / macro / spot references
+    if let Some(supp) = bundle["supplement"].as_object() {
+        for (key, record) in supp {
+            if record["cached"] == true {
+                continue;
+            }
+            let rec_seen = record["received_ms"]
+                .as_i64()
+                .map(|ms| ms / 1000)
+                .filter(|&t| t > 0 && t <= seen_ts + 5)
+                .unwrap_or(seen_ts);
+            let source = record["source"].as_str().unwrap_or("supplement");
+            if let Some(spot) = record["data"]["spot_usd"]
+                .as_f64()
+                .filter(|v| v.is_finite())
+            {
+                let instrument_id = format!("{source}:{key}");
+                upsert_instrument(
+                    &tx,
+                    &instrument_id,
+                    "commodity",
+                    source,
+                    key,
+                    &json!({"kind": "spot_reference"}),
+                    rec_seen,
+                )?;
+                tx.execute(
+                    "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
+                     VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, ?6)",
+                    params![
+                        instrument_id,
+                        rec_seen,
+                        seen_ts,
+                        snapshot_id,
+                        spot,
+                        record["data"].to_string()
+                    ],
+                )?;
+                obs_count += 1;
+            }
+            if let Some(buckets) = record["data"]["buckets"].as_array() {
+                let instrument_id = format!("{source}:{key}");
+                upsert_instrument(
+                    &tx,
+                    &instrument_id,
+                    asset_class,
+                    source,
+                    key,
+                    &json!({"kind": "orderbook"}),
+                    rec_seen,
+                )?;
+                for b in buckets {
+                    if let (Some(side), Some(size_usd), Some(avg_fill), Some(slip)) = (
+                        b["side"].as_str().filter(|s| matches!(*s, "buy" | "sell")),
+                        b["size_usd"].as_f64().filter(|v| v.is_finite() && *v > 0.0),
+                        b["avg_fill"].as_f64().filter(|v| v.is_finite()),
+                        b["slippage_bps"].as_f64().filter(|v| v.is_finite()),
+                    ) {
+                        tx.execute(
+                            "INSERT INTO orderbook_buckets(instrument_id, event_ts, seen_ts, side, size_usd, avg_fill, slippage_bps)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                            params![instrument_id, rec_seen, seen_ts, side, size_usd, avg_fill, slip],
+                        )?;
+                        ob_count += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Screened social/news documents
+    for post in bundle["social_feed"]["posts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let source = post["source"]
+            .as_str()
+            .or_else(|| post["platform"].as_str())
+            .unwrap_or("social");
+        let external_id = post["id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| digest(post.to_string())[..16].to_owned());
+        let post_seen = post["first_seen_ts"]
+            .as_i64()
+            .filter(|&t| t > 0)
+            .unwrap_or(seen_ts);
+        let published_ts = post["published_ts"]
+            .as_i64()
+            .or_else(|| post["created_utc"].as_i64())
+            .filter(|&t| t > 0)
+            .unwrap_or(post_seen)
+            .min(post_seen);
+        let title = post["title"].as_str().unwrap_or("");
+        let body = post["excerpt"]
+            .as_str()
+            .or_else(|| post["body"].as_str())
+            .unwrap_or("");
+        let triage_status = if post["quarantined"] == true {
+            "quarantined"
+        } else if post["triage"]["flagged_hostile"] == true {
+            "hostile"
+        } else {
+            "clean"
+        };
+        let doc_type = if post["platform"] == "x" || source == "x" {
+            "x_post"
+        } else {
+            "news"
+        };
+        let sha = digest(format!("{title}\n{body}\n{triage_status}"));
+        if insert_versioned_document(
+            &tx,
+            doc_type,
+            source,
+            &external_id,
+            published_ts,
+            post_seen,
+            None,
+            None,
+            title,
+            body,
+            triage_status,
+            &sha,
+            &json!({"platform": post["platform"], "triage": post["triage"]}),
+        )?
+        .is_some()
+        {
+            doc_count += 1;
+        }
+    }
+
+    // 5. Feed errors recorded as explicit coverage gaps
+    for err in bundle["feed_errors"].as_array().into_iter().flatten() {
+        if let Some(msg) = err.as_str().filter(|s| !s.trim().is_empty()) {
+            let feed = msg.split([' ', ':', '/']).next().unwrap_or(asset_class);
+            tx.execute(
+                "INSERT INTO coverage_gaps(feed, start_ts, end_ts, reason) VALUES (?1, ?2, ?3, ?4)",
+                params![feed, observed_ts, seen_ts, msg],
+            )?;
+            gap_count += 1;
+        }
+    }
+
+    tx.commit()?;
+    Ok(json!({
+        "snapshot_id": snapshot_id,
+        "observations": obs_count,
+        "orderbook_buckets": ob_count,
+        "documents": doc_count,
+        "coverage_gaps": gap_count,
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_versioned_document(
+    tx: &Transaction<'_>,
+    doc_type: &str,
+    source: &str,
+    external_id: &str,
+    published_ts: i64,
+    seen_ts: i64,
+    instrument_id: Option<&str>,
+    author_id: Option<&str>,
+    title: &str,
+    body: &str,
+    triage_status: &str,
+    sha: &str,
+    extra: &V,
+) -> Result<Option<i64>> {
+    let latest: Option<(i64, i64, String)> = tx
+        .query_row(
+            "SELECT id, version, sha256 FROM documents
+             WHERE source=?1 AND external_id=?2
+             ORDER BY version DESC LIMIT 1",
+            params![source, external_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    if let Some((_id, _ver, prev_sha)) = &latest
+        && prev_sha == sha
+    {
+        return Ok(None);
+    }
+    let next_ver = latest.map_or(1, |(_, v, _)| v + 1);
+    tx.execute(
+        "INSERT INTO documents(doc_type, source, external_id, version, published_ts, seen_ts, instrument_id, author_id, title, body, triage_status, sha256, extra_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            doc_type,
+            source,
+            external_id,
+            next_ver,
+            published_ts,
+            seen_ts,
+            instrument_id,
+            author_id,
+            title,
+            body,
+            triage_status,
+            sha,
+            extra.to_string()
+        ],
+    )?;
+    Ok(Some(tx.last_insert_rowid()))
+}
+
+/// Import X (Twitter) JSONL records with strict Point-in-Time invariants:
+/// - `published_ts <= seen_ts`
+/// - Engagement snapshots (`metrics`) are appended to `social_metrics` with their own `seen_ts`
+/// - Edits create a new `version` row in `documents`
+/// - Deletions stamp `deleted_seen_ts` rather than deleting the historical row
+/// - Optional `signal` object is stamped into `document_signals` with `scored_ts >= seen_ts`
+pub(crate) fn import_x_jsonl_file(db: &mut Connection, path: &Path) -> Result<V> {
+    let file = File::open(path).with_context(|| format!("Opening {}", path.display()))?;
+    import_x_jsonl_reader(db, BufReader::new(file))
+}
+
+pub(crate) fn import_x_jsonl_reader(db: &mut Connection, reader: impl BufRead) -> Result<V> {
+    let tx = db.transaction()?;
+    let mut authors = 0u64;
+    let mut docs = 0u64;
+    let mut deletions = 0u64;
+    let mut metrics = 0u64;
+    let mut signals = 0u64;
+
+    for (idx, line) in reader.lines().enumerate() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let rec: V = serde_json::from_str(trimmed)
+            .with_context(|| format!("Invalid JSON on line {}", idx + 1))?;
+
+        // Deletion tombstone record: {"external_id":"...", "deleted_seen_ts": 12345}
+        if let Some(del_ts) = rec["deleted_seen_ts"].as_i64() {
+            let ext_id = rec["external_id"]
+                .as_str()
+                .context("Deletion record missing external_id")?;
+            let source = rec["source"].as_str().unwrap_or("x");
+            tx.execute(
+                "UPDATE documents SET deleted_seen_ts = COALESCE(MIN(deleted_seen_ts, ?1), ?1)
+                 WHERE source=?2 AND external_id=?3",
+                params![del_ts, source, ext_id],
+            )?;
+            deletions += 1;
+            continue;
+        }
+
+        let ext_id = rec["external_id"]
+            .as_str()
+            .or_else(|| rec["id"].as_str())
+            .context("X record missing external_id/id")?;
+        let source = rec["source"].as_str().unwrap_or("x");
+        let published_ts = rec["published_ts"]
+            .as_i64()
+            .context("X record missing published_ts")?;
+        let seen_ts = rec["seen_ts"]
+            .as_i64()
+            .context("X record missing seen_ts")?;
+        ensure!(
+            published_ts > 0 && seen_ts > 0 && published_ts <= seen_ts + 5,
+            "PiT violation on X record {ext_id}: published_ts ({published_ts}) > seen_ts ({seen_ts})"
+        );
+
+        let author_id = if let Some(a) = rec["author"].as_object() {
+            let aid = a
+                .get("author_id")
+                .and_then(V::as_str)
+                .context("author missing author_id")?;
+            let handle = a.get("handle").and_then(V::as_str).unwrap_or(aid);
+            let list_tag = a.get("list_tag").and_then(V::as_str).unwrap_or("");
+            let followers = a.get("followers").and_then(V::as_i64);
+            tx.execute(
+                "INSERT INTO social_authors(author_id, platform, handle, list_tag, followers, updated_ts)
+                 VALUES (?1, 'x', ?2, ?3, ?4, ?5)
+                 ON CONFLICT(author_id) DO UPDATE SET
+                   handle = excluded.handle,
+                   list_tag = CASE WHEN excluded.list_tag != '' THEN excluded.list_tag ELSE social_authors.list_tag END,
+                   followers = COALESCE(excluded.followers, social_authors.followers),
+                   updated_ts = MAX(social_authors.updated_ts, excluded.updated_ts)",
+                params![aid, handle, list_tag, followers, seen_ts],
+            )?;
+            authors += 1;
+            Some(aid.to_owned())
+        } else {
+            rec["author_id"].as_str().map(str::to_owned)
+        };
+
+        let title = rec["title"].as_str().unwrap_or("");
+        let body = rec["body"]
+            .as_str()
+            .or_else(|| rec["text"].as_str())
+            .unwrap_or("");
+        let triage_status = rec["triage_status"].as_str().unwrap_or("clean");
+        ensure!(
+            matches!(triage_status, "clean" | "hostile" | "quarantined"),
+            "Invalid triage_status: {triage_status}"
+        );
+        let instrument_id = rec["instrument_id"].as_str();
+        let sha = digest(format!("{title}\n{body}\n{triage_status}"));
+
+        let doc_id = match insert_versioned_document(
+            &tx,
+            "x_post",
+            source,
+            ext_id,
+            published_ts,
+            seen_ts,
+            instrument_id,
+            author_id.as_deref(),
+            title,
+            body,
+            triage_status,
+            &sha,
+            &rec.get("extra").cloned().unwrap_or_else(|| json!({})),
+        )? {
+            Some(id) => {
+                docs += 1;
+                id
+            }
+            None => tx.query_row(
+                "SELECT id FROM documents WHERE source=?1 AND external_id=?2 ORDER BY version DESC LIMIT 1",
+                params![source, ext_id],
+                |r| r.get(0),
+            )?,
+        };
+
+        // Append engagement snapshot(s) with their own seen_ts
+        if let Some(m) = rec["metrics"].as_object() {
+            let m_seen = m.get("seen_ts").and_then(V::as_i64).unwrap_or(seen_ts);
+            ensure!(
+                m_seen >= published_ts,
+                "Engagement snapshot seen_ts ({m_seen}) precedes published_ts ({published_ts})"
+            );
+            tx.execute(
+                "INSERT INTO social_metrics(doc_id, seen_ts, likes, reposts, replies, views)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    doc_id,
+                    m_seen,
+                    m.get("likes").and_then(V::as_i64).unwrap_or(0),
+                    m.get("reposts").and_then(V::as_i64).unwrap_or(0),
+                    m.get("replies").and_then(V::as_i64).unwrap_or(0),
+                    m.get("views").and_then(V::as_i64),
+                ],
+            )?;
+            metrics += 1;
+        }
+
+        // Optional deterministic NLP signal stamped at scored_ts >= seen_ts
+        if let Some(s) = rec["signal"].as_object() {
+            let scored_ts = s.get("scored_ts").and_then(V::as_i64).unwrap_or(seen_ts);
+            ensure!(
+                scored_ts >= seen_ts,
+                "PiT violation on signal: scored_ts ({scored_ts}) < seen_ts ({seen_ts})"
+            );
+            let model_version = s
+                .get("model_version")
+                .and_then(V::as_str)
+                .unwrap_or("rule-v1");
+            let topic_tag = s
+                .get("topic_tag")
+                .and_then(V::as_str)
+                .context("signal missing topic_tag")?;
+            let sentiment = s
+                .get("sentiment")
+                .and_then(V::as_f64)
+                .context("signal missing sentiment")?;
+            let urgency = s.get("urgency").and_then(V::as_f64).unwrap_or(0.5);
+            let entities = s.get("entities").cloned().unwrap_or_else(|| json!([]));
+            tx.execute(
+                "INSERT INTO document_signals(doc_id, scored_ts, model_version, topic_tag, sentiment, urgency, entities_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    doc_id,
+                    scored_ts,
+                    model_version,
+                    topic_tag,
+                    sentiment,
+                    urgency,
+                    entities.to_string(),
+                ],
+            )?;
+            signals += 1;
+        }
+    }
+
+    tx.commit()?;
+    Ok(json!({
+        "authors_upserted": authors,
+        "documents_inserted": docs,
+        "deletions_marked": deletions,
+        "social_metrics_inserted": metrics,
+        "signals_inserted": signals,
+    }))
+}
+
+#[derive(serde::Deserialize)]
+struct ObsCsvRow {
+    instrument_id: String,
+    asset_class: String,
+    venue: String,
+    symbol: String,
+    event_ts: i64,
+    seen_ts: i64,
+    mid: Option<f64>,
+    bid: Option<f64>,
+    ask: Option<f64>,
+    volume_24h: Option<f64>,
+    #[serde(default)]
+    snapshot_id: String,
+}
+
+/// Import historical observations from CSV with bitemporal validation.
+pub(crate) fn import_observations_csv_file(db: &mut Connection, path: &Path) -> Result<V> {
+    let mut rdr =
+        csv::Reader::from_path(path).with_context(|| format!("Opening CSV {}", path.display()))?;
+    let tx = db.transaction()?;
+    let mut inserted = 0u64;
+    for result in rdr.deserialize::<ObsCsvRow>() {
+        let row = result?;
+        ensure!(
+            row.event_ts > 0 && row.seen_ts > 0 && row.event_ts <= row.seen_ts + 5,
+            "PiT violation in CSV for {}: event_ts ({}) > seen_ts ({})",
+            row.instrument_id,
+            row.event_ts,
+            row.seen_ts
+        );
+        upsert_instrument(
+            &tx,
+            &row.instrument_id,
+            &row.asset_class,
+            &row.venue,
+            &row.symbol,
+            &json!({}),
+            row.seen_ts,
+        )?;
+        let snap = if row.snapshot_id.is_empty() {
+            format!("csv-import-{}", row.seen_ts)
+        } else {
+            row.snapshot_id
+        };
+        tx.execute(
+            "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '{}')",
+            params![
+                row.instrument_id,
+                row.event_ts,
+                row.seen_ts,
+                snap,
+                row.mid,
+                row.bid,
+                row.ask,
+                row.volume_24h,
+            ],
+        )?;
+        inserted += 1;
+    }
+    tx.commit()?;
+    Ok(json!({"observations_inserted": inserted}))
+}
+
+pub(crate) fn import_outcomes_jsonl_file(db: &mut Connection, path: &Path) -> Result<V> {
+    let file = File::open(path).with_context(|| format!("Opening {}", path.display()))?;
+    let tx = db.transaction()?;
+    let mut inserted = 0u64;
+    for (idx, line) in BufReader::new(file).lines().enumerate() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let rec: V = serde_json::from_str(trimmed)
+            .with_context(|| format!("Invalid outcome JSON on line {}", idx + 1))?;
+        let instrument_id = rec["instrument_id"]
+            .as_str()
+            .context("Outcome missing instrument_id")?;
+        let ref_event_ts = rec["ref_event_ts"]
+            .as_i64()
+            .context("Outcome missing ref_event_ts")?;
+        let resolved_ts = rec["resolved_ts"]
+            .as_i64()
+            .context("Outcome missing resolved_ts")?;
+        let seen_ts = rec["seen_ts"].as_i64().unwrap_or(resolved_ts);
+        ensure!(
+            resolved_ts <= seen_ts + 5,
+            "PiT violation on outcome: resolved_ts ({resolved_ts}) > seen_ts ({seen_ts})"
+        );
+        let outcome_type = rec["outcome_type"]
+            .as_str()
+            .context("Outcome missing outcome_type")?;
+        let value = rec["value"].as_f64().context("Outcome missing value")?;
+        let source_note = rec["source_note"].as_str().unwrap_or("");
+        tx.execute(
+            "INSERT INTO outcomes(instrument_id, ref_event_ts, resolved_ts, seen_ts, outcome_type, value, source_note)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                instrument_id,
+                ref_event_ts,
+                resolved_ts,
+                seen_ts,
+                outcome_type,
+                value,
+                source_note,
+            ],
+        )?;
+        inserted += 1;
+    }
+    tx.commit()?;
+    Ok(json!({"outcomes_inserted": inserted}))
+}

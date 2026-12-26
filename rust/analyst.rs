@@ -343,6 +343,20 @@ fn analyze_with(
     {
         let view = crate::research::history::build(bundle, &input["prior_outcomes"])?;
         fs::write(dir.join("history.json"), serde_json::to_vec(&view)?)?;
+        let wh_path = crate::warehouse::default_path();
+        if let Some(cutoff) = view["before"].as_i64()
+            && wh_path.is_file()
+            && let Ok(src) = crate::warehouse::open_readonly(&wh_path)
+            && let Err(err) = crate::warehouse::slice::materialize_slice(
+                &src,
+                &dir.join("warehouse.sqlite3"),
+                cutoff,
+                None,
+                None,
+            )
+        {
+            eprintln!("Warehouse PiT slice unavailable for B: {err:#}");
+        }
         history = if asset == "crypto" {
             "Search prior local evidence with /sandbox/agent agent-worker tools history KIND [literal] [--source NAME] [--since UNIX_SECONDS] [--before UNIX_SECONDS] [--limit 1..10]. KIND is quotes (Base best net bps per size), prices (symbols), measurements (depth, recent trades and other supplemental records, deduplicate overlapping windows), news (latest known revisions) or outcomes (settled cases). Times are UTC. Use history quotes --scheduled-only --size 0.07 --min-net-bps 0 for nonnegative scheduled gaps. When you use history, state the total matches and number of examples returned in your summary. Rows are only the newest examples. For route claims use best_route_counts_all_matches for the selected size. Never generalize from displayed rows to omitted matches. Follow-only quotes are selectively sampled. Missing history is unknown. Never treat history as a fresh price."
         } else {

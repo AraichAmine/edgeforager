@@ -392,6 +392,11 @@ fn tools(args: &[String]) -> Result<()> {
         );
         return Ok(());
     }
+    if args.first().is_some_and(|s| s == "warehouse") {
+        let db = crate::warehouse::open_readonly(format!("{INPUTS}/warehouse.sqlite3"))?;
+        println!("{}", crate::warehouse::query::run(&db, args, None)?);
+        return Ok(());
+    }
     let snap = staged("snapshot")?;
     let mut answer = json!({});
     let defaults = [
@@ -446,6 +451,7 @@ fn tools(args: &[String]) -> Result<()> {
                 "compare_sizes",
                 "past_failures",
                 "history",
+                "warehouse",
                 "read_supplement",
                 "read_status",
                 "read_social",
