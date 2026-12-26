@@ -626,7 +626,7 @@ pub fn summary(b: &V) -> V {
     let mut out = json!({});
     for (key, v) in b["supplement"].as_object().into_iter().flatten() {
         let d = &v["data"];
-        if key == "base_rpc_ms" {
+        if key.starts_with("plugin_") || key == "base_rpc_ms" {
             out[key] = v.clone();
             continue;
         }

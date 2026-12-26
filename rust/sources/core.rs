@@ -139,6 +139,41 @@ fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Result<TcpS
 
 pub struct RealHttp;
 
+// Each scheduled action owns a recorder. Merge buffers in plan order even
+// when multiple connectors are served concurrently.
+pub(super) struct RecordedHttp {
+    deadline: std::time::Instant,
+    writes: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+impl RecordedHttp {
+    pub fn new(deadline: std::time::Instant) -> Self {
+        Self {
+            deadline,
+            writes: Default::default(),
+        }
+    }
+    pub fn writes(self) -> Vec<Vec<u8>> {
+        self.writes.into_inner().unwrap()
+    }
+}
+impl Http for RecordedHttp {
+    fn read(&self, url: &str, opts: &RequestOpts<'_>) -> Result<Vec<u8>> {
+        ensure!(
+            self.deadline > std::time::Instant::now() && self.writes.lock().unwrap().len() < 24,
+            "Scheduled provider budget exceeded"
+        );
+        let body = opts.body.as_ref().map(serde_json::to_vec).transpose()?;
+        RealHttp.single_request(
+            &build_url(url, &opts.query)?,
+            body.as_deref(),
+            &opts.headers,
+            opts.limit.unwrap_or(DEFAULT_LIMIT),
+            opts.prefix,
+            Some(self),
+        )
+    }
+}
+
 impl RealHttp {
     fn single_request(
         &self,
@@ -147,6 +182,7 @@ impl RealHttp {
         headers: &[(&str, &str)],
         limit: usize,
         prefix: bool,
+        capture: Option<&RecordedHttp>,
     ) -> Result<Vec<u8>> {
         let cfg = tls_config()?;
         let mut current = Url::parse(initial_url).context("Invalid URL")?;
@@ -211,6 +247,13 @@ impl RealHttp {
                 stream.write_all(b)?;
             }
             stream.flush()?;
+            if let Some(capture) = capture {
+                let mut bytes = head.into_bytes();
+                if let Some(b) = payload {
+                    bytes.extend_from_slice(b);
+                }
+                capture.writes.lock().unwrap().push(bytes);
+            }
 
             let mut input = BufReader::new(stream);
             let mut raw_headers = Vec::new();
@@ -237,6 +280,10 @@ impl RealHttp {
                     .map(str::trim)
             };
             if matches!(code, 301 | 302 | 303 | 307 | 308) {
+                ensure!(
+                    capture.is_none(),
+                    "Redirects disabled in the scheduled collector"
+                );
                 let loc = hdr("location").context("Redirect missing Location")?;
                 current = check_same_host_redirect(&current, loc)?;
                 if matches!(code, 301..=303) {
@@ -310,6 +357,7 @@ impl Http for RealHttp {
                 &opts.headers,
                 limit,
                 opts.prefix,
+                None,
             ) {
                 Ok(data) => return Ok(data),
                 Err(err) => {

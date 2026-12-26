@@ -7,6 +7,8 @@ mod history;
 mod mcp;
 mod predictions;
 mod research;
+#[cfg_attr(not(analyst_host), allow(dead_code))]
+pub(crate) mod scheduled;
 mod securities;
 #[cfg(test)]
 mod tests;

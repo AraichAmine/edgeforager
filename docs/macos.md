@@ -74,4 +74,4 @@ edgeforager alerts test
 edgeforager alerts status
 ```
 
-Pairing sends a code. The test sends one real message. Use **Settings → Alerts** to choose delivery preferences. For QR pairing, use `edgeforager alerts pair --qr` instead of the first command.
+Pairing sends a code. The test sends one real message. Use **Profile settings → Alerts** to choose delivery preferences. For QR pairing, use `edgeforager alerts pair --qr` instead of the first command.

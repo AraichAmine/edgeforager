@@ -57,3 +57,10 @@ test("movement controls require a profile and an enabled movement-only roster", 
   assert.equal(show(true, {...moves, enabled: false}), false);
   assert.equal(show(true, other, moves), false);
 });
+test("provider-only mandates can run without an analyst", () => {
+  const data = { activity: { research: { configured: true } },
+    mandates: [{ enabled:true, settings:{markets:[], extras:[], plugins:[{provider:"fred"}]} }] };
+  assert.equal(context.movesOnly(data), true);
+  data.mandates[0].settings.markets.push("stocks");
+  assert.equal(context.movesOnly(data), false);
+});

@@ -1,5 +1,6 @@
 //! Only Plan crosses the public boundary. Settings also hold disabled lists and
 //! local scheduling preferences, neither of which belongs in a worker request.
+use crate::sources::scheduled::{self, Plugin};
 use crate::{home, profile, read_json, root, save_json};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -133,6 +134,8 @@ pub struct Settings {
     pub extras: Vec<String>,
     #[serde(default, skip_serializing_if = "Benchmark::is_default")]
     pub benchmark: Benchmark,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<Plugin>,
     pub base_status: bool,
     pub interval: u64,
     pub news_interval: u64,
@@ -153,6 +156,8 @@ pub struct Plan {
     pub extras: Vec<String>,
     #[serde(default, skip_serializing_if = "Benchmark::is_default")]
     pub benchmark: Benchmark,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<Plugin>,
     pub pinned: Option<u64>,
     pub quotes_only: bool,
 }
@@ -222,6 +227,7 @@ impl Settings {
             rss: vec![],
             extras: vec![],
             benchmark: Benchmark::default(),
+            plugins: vec![],
             base_status: true,
             interval: 60,
             news_interval: 60,
@@ -247,8 +253,8 @@ impl Settings {
     pub fn validate(&self) -> Result<()> {
         ensure!(
             list(&self.markets, 4, |s| MARKETS.iter().any(|m| s == m.0))
-                && !self.markets.is_empty(),
-            "Choose at least one distinct market"
+                && (!self.markets.is_empty() || !self.plugins.is_empty()),
+            "Choose at least one distinct market or provider"
         );
         ensure!(
             check_symbols(&self.stocks) && check_symbols(&self.commodities),
@@ -271,6 +277,12 @@ impl Settings {
             list(&self.extras, EXTRAS.len(), |e| EXTRAS.contains(&e)),
             "Unknown or duplicate supplemental feed"
         );
+        scheduled::validate(&self.plugins)?;
+        ensure!(
+            !self.markets.is_empty()
+                || (self.rss.is_empty() && self.extras.is_empty() && !self.hacker_news),
+            "Choose a market for news and additional feeds, or select only MCP providers."
+        );
         let moves = self.extras.iter().any(|e| e == "event-moves");
         ensure!(
             !self.extras.iter().any(|e| e == "event-news") || moves,
@@ -278,7 +290,8 @@ impl Settings {
         );
         if moves {
             ensure!(
-                self.markets == ["prediction-markets"]
+                self.plugins.is_empty()
+                    && self.markets == ["prediction-markets"]
                     && !self.hacker_news
                     && self.rss.is_empty()
                     && self.event_ids.is_empty()
@@ -350,6 +363,7 @@ impl Settings {
             base: use_it("crypto"),
             base_status: use_it("crypto") && self.base_status && news,
             topics,
+            plugins: self.plugins.clone(),
             benchmark: if self.extras.iter().any(|e| e == "tech-index") {
                 self.benchmark
             } else {
@@ -375,6 +389,13 @@ impl Settings {
     }
 }
 impl Plan {
+    pub fn providers_only(&self) -> bool {
+        !self.plugins.is_empty()
+            && self.stocks.is_empty()
+            && self.commodities.is_empty()
+            && !self.base
+            && self.event_limit == 0
+    }
     pub fn event_moves(&self) -> bool {
         self.extras.iter().any(|id| id == "event-moves")
     }
@@ -396,6 +417,9 @@ impl Plan {
             self.event_limit > 0,
             self.base,
         ];
+        if self.providers_only() {
+            return "providers";
+        }
         match on.iter().filter(|b| **b).count() {
             1 => MARKETS[on.iter().position(|b| *b).unwrap()].0,
             _ => "all",
@@ -410,8 +434,15 @@ impl Plan {
             self.benchmark.is_default() || self.extras.iter().any(|e| e == "tech-index"),
             "Benchmark feed is disabled"
         );
+        scheduled::validate(&self.plugins)?;
+        ensure!(
+            !self.providers_only()
+                || (self.extras.is_empty() && self.rss.is_empty() && self.topics.is_empty()),
+            "Provider-only scans cannot include market feeds"
+        );
         ensure!(
             self.base
+                || !self.plugins.is_empty()
                 || !self.stocks.is_empty()
                 || !self.commodities.is_empty()
                 || self.event_limit > 0,
@@ -423,7 +454,8 @@ impl Plan {
         );
         if self.event_moves() || self.event_news() {
             ensure!(
-                self.event_moves()
+                self.plugins.is_empty()
+                    && self.event_moves()
                     && self.asset() == "prediction-markets"
                     && self.event_ids.is_empty()
                     && self.topics.is_empty()
@@ -437,7 +469,8 @@ impl Plan {
         }
         if self.quotes_only || self.pinned.is_some() {
             ensure!(
-                self.asset() == "crypto"
+                self.plugins.is_empty()
+                    && self.asset() == "crypto"
                     && self.pinned != Some(0)
                     && self.quotes_only == self.pinned.is_none()
                     && !self.base_status

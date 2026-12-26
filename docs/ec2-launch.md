@@ -80,7 +80,7 @@ Expect `shutting-down` or `terminated`. The scheduled shutdown runs inside the g
 | Transfer interrupted | Repeat the same start command. The laptop stores a request ID, SSH key and instance ID in `~/.local/state/edgeforager/ec2`. Keep that directory private. The client trusts the first host key over the authenticated tunnel and pins it for the trial. |
 | Tunnel dropped or port busy | Use `./deploy/ec2/trial.sh dashboard` to reconnect. For another port, set `export EDGEFORAGER_PORT=18943` before starting or reconnecting and open [that port](http://127.0.0.1:18943/). |
 | Bedrock returns 403 or 429 | Check the instance role, organization restrictions on global inference and model quotas. Public quotes remain usable without inference. |
-| No phone alert | Check which machine owns the bot. The local test requires a live card with matching checks and no model fallback. For a dedicated EC2 bot, check **Settings → Alerts** on the trial dashboard. |
+| No phone alert | Check which machine owns the bot. The local test requires a live card with matching checks and no model fallback. For a dedicated EC2 bot, check **Profile settings → Alerts** on the trial dashboard. |
 
 ## Platform owner setup
 

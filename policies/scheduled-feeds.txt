@@ -1,0 +1,48 @@
+# Provider, HTTPS origin, allowed GET paths. A leading + denotes a read-only POST.
+# Endpoints already covered by collector.yaml (Yahoo, Polymarket events and book) are omitted.
+polymarket gamma-api.polymarket.com /events/* /public-search
+polymarket data-api.polymarket.com /v2/prices-history
+kalshi api.elections.kalshi.com /trade-api/v2/series /trade-api/v2/series/*/markets/*/candlesticks /trade-api/v2/markets /trade-api/v2/markets/* /trade-api/v2/markets/*/orderbook /trade-api/v2/events/*
+forecast_crowd api.manifold.markets /v0/search-markets
+forecast_crowd www.metaculus.com /api/posts/
+web html.duckduckgo.com /html/
+options api.marketdata.app /v1/options/expirations/*/ /v1/options/chain/*/
+cftc publicreporting.cftc.gov /resource/gpe5-46if.json /resource/72hh-3qpy.json
+edgar efts.sec.gov /LATEST/search-index
+edgar data.sec.gov /submissions/*
+edgar www.sec.gov /Archives/edgar/data/*/*/*
+fear_greed production.dataviz.cnn.io /index/fearandgreed/graphdata
+cboe cdn-api.cboe.com /api/global/us_indices/daily_prices/*
+cboe cdn.cboe.com /data/us/options/market_statistics/daily/*
+cboe www.cboe.com /us/futures/market_statistics/settlement/csv
+finra cdn.finra.org /equity/regsho/daily/*
+treasury home.treasury.gov /resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/*/all
+treasury api.fiscaldata.treasury.gov /services/api/fiscal_service/v1/accounting/od/rates_of_exchange
+fiscal_data api.fiscaldata.treasury.gov /services/api/fiscal_service/v1/accounting/dts/operating_cash_balance
+fiscal_data www.treasurydirect.gov /TA_WS/securities/auctioned
+fred fred.stlouisfed.org /graph/fredgraph.csv
+bis data.bis.org /static/bulk/*
+worldbank api.worldbank.org /v2/country/*/indicator/*
+nyfed markets.newyorkfed.org /api/rates/all/latest.json /api/rates/*/*/search.json /api/rp/results/search.json
+zillow files.zillowstatic.com /research/public_csvs/zori/* /research/public_csvs/zhvi/*
+eastmoney datacenter-web.eastmoney.com /api/data/v1/get
+eastmoney push2his.eastmoney.com /api/qt/stock/fflow/daykline/get
+eastmoney push2.eastmoney.com /api/qt/clist/get
+eastmoney push2delay.eastmoney.com /api/qt/stock/fflow/daykline/get /api/qt/clist/get /api/qt/kamt/get
+china_macro www.chinamoney.com.cn /ags/ms/cm-u-bk-currency/SddsIntrRateGovYldHis /ags/ms/cm-u-bk-ccpr/CcprHisNew
+china_futures futsseapi.eastmoney.com /static/*
+sge_gold www.sge.com.cn /sjzx/quotation_daily_new
+coingecko api.coingecko.com /api/v3/simple/price /api/v3/global /api/v3/coins/markets
+deribit www.deribit.com /api/v2/public/get_instruments /api/v2/public/get_order_book /api/v2/public/get_book_summary_by_currency
+hyperliquid api.hyperliquid.xyz +/info
+crypto_oi www.okx.com /api/v5/public/open-interest /api/v5/public/funding-rate
+crypto_oi api.bybit.com /v5/market/tickers
+crypto_oi fapi.binance.com /fapi/v1/openInterest /fapi/v1/premiumIndex
+defillama api.llama.fi /v2/chains /v2/historicalChainTvl/*
+defillama stablecoins.llama.fi /stablecoincharts/all
+defi_yields yields.llama.fi /pools
+btc_mining mempool.space /api/v1/mining/hashrate/1m /api/v1/fees/recommended /api/v1/difficulty-adjustment
+gpu_spot console-api.akash.network /v1/gpu-prices
+gpu_spot console.vast.ai /api/v0/bundles/
+gpu_cloud unitedcompute.ai /api/v1/gpus /api/v1/offers
+openrouter openrouter.ai /api/v1/models

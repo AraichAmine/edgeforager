@@ -213,7 +213,8 @@ fn setup(mut a: Setup) -> Result<()> {
         && (a.non_interactive || wizard::watch_prompt()?);
     let mut s = a.collection.base()?;
     a.collection.apply(&mut s)?;
-    let prices_only = starter || s.extras.iter().any(|e| e == "event-moves");
+    let prices_only =
+        starter || s.markets.is_empty() || s.extras.iter().any(|e| e == "event-moves");
     if !a.non_interactive {
         if !starter {
             onboarding::markets(&mut a, &mut s, &p)?;
@@ -310,7 +311,16 @@ fn setup(mut a: Setup) -> Result<()> {
     } else {
         println!(
             "Saved settings for {}. Preview public requests with ./edgeforager collect --dry-run.",
-            s.markets.join(", ")
+            s.markets
+                .iter()
+                .cloned()
+                .chain(
+                    s.plugins
+                        .iter()
+                        .map(|a| format!("{}.{}", a.provider, a.action))
+                )
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
     Ok(())

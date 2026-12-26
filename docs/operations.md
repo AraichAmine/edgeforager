@@ -30,7 +30,7 @@ Open [the local dashboard](http://127.0.0.1:18895/) and keep it private. Run oth
 
 ## Plan from a private question
 
-In **Settings → Private instructions**, type a research question. The first preview uses local rules. Saving instructions lets an installed managed model check the question in the background. The dashboard shows inferred instruments, potential public feeds and measurements it cannot obtain. **Review suggested feed changes** merges suggestions into the current draft. Check the public preview and choose **Save collection** to change requests. The watcher reads saved changes on its next public cycle. Manually created mandates start paused. Review suggested sources or copy the selected feeds. If no market is recognized, the draft uses the selected feeds. Use the search field above long lists to filter by name, symbol or question.
+In **Mandates → Instructions**, type a research question. The first preview uses local rules. Saving instructions lets an installed managed model check the question in the background. The dashboard shows inferred instruments, potential public feeds and measurements it cannot obtain. **Review suggested feed changes** merges suggestions into the current draft. Check the public preview and choose **Save feeds** to change requests. The watcher reads saved changes on its next public cycle. Manually created mandates start paused. Review suggested sources or copy the selected feeds. Choosing providers at creation starts with just those actions. Otherwise, if no market is recognized, the draft uses the selected feeds. Use the search field above long lists to filter by name, symbol or question.
 
 Use the CLI to inspect the same suggestions without editing settings. Omit the question flag to read standard input. The optional model must be a managed local llama-server model. The planner sends no inference request to a hosted service. The analyst's separate Bedrock opt-in still applies.
 
@@ -55,7 +55,7 @@ Live analysis checks receipt coverage, price age, reference skew, matching marke
 
 ## Choose what to collect
 
-In **Settings → Data feeds**, select the markets, enter public symbols and topics, then inspect **Public request preview** before choosing **Save collection**. Saving settings does not launch a scan. Providers can see requested symbols, topics and timing. Keep sensitive criteria in **Settings → Private instructions**.
+In **Mandates → Data feeds**, select markets or [MCP providers](sources.md#schedule-a-provider), enter public symbols and topics, then inspect **Public request preview** before choosing **Save feeds**. Saving settings does not launch a scan. Providers can see requested symbols, topics and timing. Keep sensitive criteria in **Mandates → Instructions**.
 
 | Control | Available choices |
 |---|---|
@@ -68,7 +68,7 @@ In **Settings → Data feeds**, select the markets, enter public symbols and top
 | RSS and Atom | Federal Reserve (`fed`), CNBC (`markets`), BLS releases (`cpi`, `jobs`) and Hacker News (`hn`). BLS Atom access can return HTTP 403. Monthly levels remain available through `--extras releases`. |
 | Lab and issuer news | OpenAI (`openai`), [Anthropic newsroom](https://www.anthropic.com/news) (`anthropic`, read directly from the publisher), Google AI (`google-ai`), Hugging Face (`huggingface`), CoreWeave (`coreweave`) and Oracle (`oracle`). The newest four items per feed go through screening. Anthropic dates have day precision. Midnight UTC marks the publication day. Use the first observation for timing. Investor releases provide context for financing terms and contracts. |
 | Adoption reports | `lab-usage` uses a fixed public Google News search for dated lab headlines with user or token counts. Up to six headlines are screened. Verify any number against a primary source. Reports can overlap and publication dates may differ from measurement dates. |
-| Schedule | Market cycles every 1–86,400 seconds. News and status every 1–604,800 seconds on eligible cycles. |
+| Scan schedule | Market and provider cycles every 1–86,400 seconds. News and status every 1–604,800 seconds on eligible cycles. |
 | Public history | Zero preserves history. A positive limit up to 3,650 days deletes older Rust snapshots and eligible news revisions after successful live work. Cards, lessons and audit logs stay. |
 
 The CLI edits the same settings. This example saves two markets, previews the resulting public plan and collects once without starting an analyst.
@@ -128,7 +128,7 @@ A single run uses deterministic screening by default. `--live-decision` requests
 
 ### Change the research rules
 
-Save the analyst's question in **Settings → Private instructions**. The watcher reloads enabled mandates and their public feeds each cycle. Market and news intervals are independent per mandate. The timer uses saved due times and can wait up to 15 seconds for an imminent slot. Only continuous watch staggers the initial turns. On a skipped RSS refresh, non-crypto scans can use cached, screened headlines from selected sources known before the cutoff. These are marked cached and do not count as fresh catalysts. Manually created mandates start paused. Each can be edited or paused separately. Restart any active watcher after changing the model or portfolio. The following example sets a minimum edge of 10 basis points and an edge-to-cost ratio of 2.
+Save the analyst's question in **Mandates → Instructions**. The watcher reloads enabled mandates and their public feeds each cycle. Market and news intervals are independent per mandate. The timer uses saved due times and can wait up to 15 seconds for an imminent slot. Only continuous watch staggers the initial turns. On a skipped RSS refresh, non-crypto scans can use cached, screened headlines from selected sources known before the cutoff. These are marked cached and do not count as fresh catalysts. Manually created mandates start paused. Each can be edited or paused separately. Restart any active watcher after changing the model or portfolio. The following example sets a minimum edge of 10 basis points and an edge-to-cost ratio of 2.
 
 ```bash
 ./edgeforager config show
@@ -163,9 +163,9 @@ Omit `--cycles 5` to keep scanning until interrupted. One watcher runs per data 
 
 On a fresh profile, Linux `setup` offers an enabled Polymarket and Kalshi mandate with related news every ten minutes. **Start research** runs it. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
 
-Answer **no** or pass `--no-starter` to skip the example. Unattended setup includes it unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Settings → Private instructions**, select the watch to rename, edit, pause or delete it. Change its interval and news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
+Answer **no** or pass `--no-starter` to skip the example. Unattended setup includes it unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Mandates → Instructions**, select the watch to rename, edit, pause or delete it. Change its interval under **Scan schedule** and related news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
 
-To add it manually, open **Settings → Data feeds** for a dedicated mandate. Open **Prediction markets → Price alerts** and confirm that this preset will replace the other feeds and event IDs when saved. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
+To add it manually, open **Mandates → Data feeds** for a dedicated mandate. Open **Predictions → Price alerts** and confirm that this preset will replace the other feeds and event IDs when saved. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
 
 To preview the same configuration for the default mandate without saving or contacting a provider, run the following command.
 
@@ -196,7 +196,7 @@ Check **Alerts** for venue counts and **Activity** for coverage. The local `stat
 
 ### Private Telegram alerts
 
-Open [Settings → Alerts](http://127.0.0.1:18895/#/alerts) on the host. New profiles start with local delivery only. The preview uses an illustrative quote. It never sends a message.
+Open [Profile settings → Alerts](http://127.0.0.1:18895/#/alerts) on the host. New profiles start with local delivery only. The preview uses an illustrative quote. It never sends a message.
 
 * **Immediate** sends each qualifying trading review once per cooldown. [Prediction market price alerts](#prediction-market-price-alerts) use the separate movement and liquidity checks above. The defaults are a score of 70 or higher and 60 minutes per market.
 * **Daily digest** counts distinct qualifying markets in a 24-hour period ending at 08:00 UTC. The first completed watch cycle after the cutoff checks the previous period and skips empty days. A paused scanner cannot send a digest. Only the most recent complete period is eligible. Changes to the destination or settings can exclude earlier observations.
@@ -235,7 +235,7 @@ Named live scans recall outcomes from the same mandate revision. Stock and futur
 
 ## Daily working hours
 
-Use **Settings → Working hours** or the following commands in the same profile as the watcher.
+Use **Profile settings → Working hours** or the following commands in the same profile as the watcher.
 
 ```bash
 ./edgeforager config hours --start 08:00 --end 20:00
@@ -253,7 +253,7 @@ Use `./edgeforager config hours --off` to remove the limit. The optional setting
 
 The example [scan service](../deploy/systemd/edgeforager-scan.service) starts a watcher on a five-minute timer. With `watch --until-idle`, the public collector keeps its own schedule if the analyst is busy. The analyst processes enabled mandates in turn. One newer pending collection can replace stale inputs for an unstarted question of the same revision. A public plan shared by several questions is fetched once per round. Once caught up, the watcher completes any remaining Base checks and returns control to the timer. It runs without a ten-minute batch cutoff. Analysis time grows with the number of questions and available hardware. Slow public rounds skip missed slots, and alerts still expire against the original quote times.
 
-On a DGX Spark the local watcher checks for cooling headroom between consecutive live model analyses. The startup and runtime guards remain active. A failed model is released before continuing to another mandate. Check **Activity** for partial cycles and **Settings → Alerts** for the latest decision per mandate.
+On a DGX Spark the local watcher checks for cooling headroom between consecutive live model analyses. The startup and runtime guards remain active. A failed model is released before continuing to another mandate. Check **Activity** for partial cycles and **Profile settings → Alerts** for the latest decision per mandate.
 
 The service expects a default data directory and a local model. Confirm `readlink -f ~/.local/bin/edgeforager` points to this checkout and stop any foreground watcher first. A persistent watcher maintains different news and market intervals across cycles.
 

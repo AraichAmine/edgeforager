@@ -231,6 +231,19 @@ pub fn examine(
     {
         missing.push(json!(gap));
     }
+    if bundle["supplement"].as_object().is_some_and(|items| {
+        items
+            .iter()
+            .any(|(id, item)| id.starts_with("plugin_") && item["data"]["unavailable"] == true)
+    }) {
+        if !private["evidence_plan"]["missing"].is_array() {
+            private["evidence_plan"]["missing"] = json!([]);
+        }
+        private["evidence_plan"]["missing"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("A selected provider action was unavailable."));
+    }
     if private["evidence_plan"]["missing"]
         .as_array()
         .is_some_and(|a| !a.is_empty())
@@ -341,7 +354,9 @@ pub fn run(a: Run) -> Result<()> {
     );
     checks(&p, &plan, &a.strategy)?;
     let region = a.bedrock_region.as_deref();
-    analyst::validate_route(model(&p)?, region)?;
+    if !plan.providers_only() {
+        analyst::validate_route(model(&p)?, region)?;
+    }
     if archived {
         let mut scan = Scan::start(&p)?;
         let manager = Analyst::new(model(&p)?, region)?;
@@ -520,6 +535,8 @@ fn attempt_status(row: &V, captured: bool) -> &'static str {
     match row["status"].as_str() {
         Some("Alert delivery incomplete") => return "Alert delivery incomplete",
         Some("Deferred") => return "Deferred",
+        Some("Partial provider data") => return "Partial provider data",
+        Some("Providers unavailable") => return "Providers unavailable",
         Some("Missing prices") => return "Missing prices",
         Some("Stale prices") => return "Stale prices",
         Some("Waiting for market") => return "Waiting for market",
@@ -679,6 +696,27 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 };
                 let result = (|| -> Result<V> {
                     let mut bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?.clone();
+                    if plan.providers_only() {
+                        let mut summary = json!({"provider_snapshot":bundle["snapshot_id"],"feed_errors":bundle["feed_errors"]});
+                        let received = (0..plan.plugins.len())
+                            .filter(|i| {
+                                bundle["supplement"][format!("plugin_{i}")]["data"]["untrusted"]
+                                    == true
+                            })
+                            .count();
+                        if received < plan.plugins.len() {
+                            summary["status"] = json!(if received == 0 {
+                                "Providers unavailable"
+                            } else {
+                                "Partial provider data"
+                            });
+                        }
+                        if !watch {
+                            println!("{summary}");
+                        }
+                        ensure!(watch || received > 0, "Providers unavailable");
+                        return Ok(summary);
+                    }
                     if plan.event_moves() {
                         if let Some(m) = &mandate
                             && watch
@@ -749,6 +787,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 }
                 let (field, mut row) = match result {
                     Ok(row) if row["paused"] == true => break,
+                    Ok(row) if row["provider_snapshot"].is_string() => {
+                        succeeded |= row["status"] != "Providers unavailable";
+                        failed |= row["status"].is_string();
+                        ("price_checks", row)
+                    }
                     Ok(row) if row["event_moves"].is_object() => {
                         if row["status"].is_string() || row["error"].is_string() {
                             failed = true;

@@ -16,6 +16,7 @@
     <script defer src="/research-status.js"></script>
     <script defer src="/activity.js"></script>
     <script defer src="/swarm.js"></script>
+    <script defer src="/feed-catalog.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body data-cli="{{CLI}}">
@@ -27,8 +28,9 @@
         /></a>
         <nav aria-label="Main">
           <button data-view="findings" class="on">Findings <span id="count"></span></button>
-          <button data-view="collection">Settings</button>
+          <button data-view="private">Mandates</button>
           <button data-view="system">Activity</button>
+          <button data-view="hours">Profile<span> settings</span></button>
         </nav>
         <a class="local" id="run-status" href="#/system" data-state="checking" title="View activity">
           <span class="run-dot" aria-hidden="true"></span>
@@ -79,40 +81,43 @@
         </div>
         <div id="mandate-panel" hidden>
           <div class="line">
-            <button id="mandate-picker" type="button" aria-expanded="false" aria-controls="mandate-options">
-              <span><small>Research mandate</small><strong id="mandate-name">Loading…</strong></span>
-              <span id="mandate-state" class="tag"></span>
-              <span aria-hidden="true">⌄</span>
-            </button>
-            <div class="mandate-controls">
-              <button type="button" id="mandate-new">+ New mandate</button>
-              <button type="button" id="mandate-toggle"></button>
-              <button type="button" id="mandate-delete">Delete</button>
-            </div>
+            <h2>Research mandates <small id="mandate-count"></small></h2>
+            <button type="button" id="mandate-new">+ New mandate</button>
           </div>
-          <div id="mandate-options" hidden>
-            <small id="mandate-count"></small>
+          <p>Choose a mandate to set its instructions, data feeds and scan frequency.</p>
+          <div id="mandate-options">
             <input type="search" id="mandate-search" hidden aria-label="Find a mandate" placeholder="Search by name, symbol or question" />
             <div id="mandate-list" role="group" aria-label="Select a research mandate"></div>
           </div>
         </div>
-        <div class="subnav" role="navigation" aria-label="Settings" data-parent="collection" hidden>
+        <div class="subnav" role="navigation" aria-label="Mandate settings" data-parent="private" hidden>
           <div role="group" aria-label="Selected mandate">
+            <a href="#/private">Instructions</a>
             <a href="#/collection">Data feeds</a>
-            <a href="#/private">Private instructions</a>
+            <a href="#/schedule">Scan schedule</a>
           </div>
-          <div role="group" aria-label="Profile">
-            <a href="#/hours">Working hours</a>
-            <a href="#/alerts">Alerts</a>
-            <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">MCP providers ↗</a>
+          <div class="mandate-controls">
+            <button type="button" id="mandate-toggle"></button>
+            <button type="button" id="mandate-delete">Delete</button>
           </div>
+        </div>
+        <div id="profile-heading" hidden>
+          <h2>Profile settings</h2>
+          <p>Working hours, alerts and provider access apply to all research mandates.</p>
+        </div>
+        <div class="subnav" role="navigation" aria-label="Profile settings" data-parent="hours" hidden>
+          <a href="#/hours">Working hours</a>
+          <a href="#/alerts">Alerts</a>
+          <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">Provider access ↗</a>
         </div>
         <dialog id="new-mandate">
           <form id="mandate-create">
             <h2>New research mandate</h2>
             <label>Name<input name="title" maxlength="80" required placeholder="e.g. Energy and weather" /></label>
-            <label>Research question<textarea name="question" rows="4" maxlength="4096" required></textarea></label>
+            <label>Private instructions<textarea name="question" placeholder="What should the analyst look for?" rows="4" maxlength="4096" required></textarea></label>
             <label class="check"><input type="checkbox" name="suggest" checked />Start with feeds suggested by this question</label>
+            <button type="button" id="choose-providers">+ Choose MCP providers</button>
+            <div id="new-actions"></div>
             <p id="copy-source"></p>
             <p role="alert" id="create-error"></p>
             <footer><button type="button" id="create-cancel">Cancel</button>
@@ -397,41 +402,48 @@
             <div id="v-result" aria-live="polite"></div>
           </details>
         </dialog>
+        <dialog id="choose-dialog" aria-labelledby="choose-title">
+          <div class="line"><h2 id="choose-title">MCP providers</h2><button type="button" id="choose-done">Done</button></div>
+          <p>Choose public data to collect each scan. You can also add market feeds after creating the mandate.</p>
+          <div id="choose-gallery"></div>
+        </dialog>
+        <dialog id="feed-dialog" aria-labelledby="feed-title">
+          <form id="feed-editor">
+            <div class="line"><h2 id="feed-title"></h2><button type="button" aria-label="Close" id="feed-close">×</button></div>
+            <div id="feed-fields"></div>
+            <p id="feed-error" role="alert"></p>
+            <footer><button type="button" id="feed-remove">Remove</button><button id="feed-add" class="primary">Add feed</button></footer>
+          </form>
+        </dialog>
         <section id="collection" hidden>
           <div class="line">
             <h2>Data feeds</h2>
             <span class="tag">Scheduled scans · OpenShell A</span>
           </div>
-          <p>Choose at least one market for this mandate. Providers can see symbols, topics and timing.
-            Keep personal details in <a class="report-link" href="#/private">Private instructions</a>.</p>
+          <p>Choose what runs each scan. Providers can see public inputs and timing. Keep private details in <a class="report-link" href="#/private">Instructions</a>.</p>
           <form id="public-form">
             <div class="layout">
               <div id="catalog">
-                <div class="feed-tools">
-                  <input id="feed-search" type="search" aria-label="Search feeds" placeholder="Find a feed or provider" autocomplete="off" />
-                  <button id="feed-selected" type="button" aria-pressed="false">Selected</button>
-                </div>
                 <div id="preset-notice" hidden>
-                  <p><b>Price alerts</b> use a dedicated mandate. Switch to combine feeds or create a new mandate to keep these alerts.</p>
-                  <button type="button" id="leave-preset">Switch to standard feeds</button>
+                  <span>Price alerts run alone. Switch feeds or create a separate mandate.</span>
+                  <button type="button" id="leave-preset">Switch feeds</button>
                 </div>
-                <p id="feed-empty" role="status" hidden>No matching feeds. <button type="button" id="clear-filters">Show all feeds</button></p>
-                <details class="feed-group" open>
-                  <summary>Stocks &amp; commodities</summary>
+                <div id="gallery"></div>
+                <div id="native-feeds" hidden>
+                <div class="feed-group" data-category="Markets">
                   <div class="feed">
                     <label class="check"><input type="checkbox" name="markets" value="stocks" />Stocks &amp; ETFs <small>Yahoo Finance</small></label>
                     <label class="sub" data-for="stocks">Ticker symbols<input name="stocks" placeholder="NVDA, AMD, TSLA" autocomplete="off" /></label>
                   </div>
                   <div class="feed">
                     <label class="check"><input type="checkbox" name="extras" value="tech-index" />Market benchmark <small>Yahoo Finance</small></label>
-                    <label class="sub" id="benchmark-option">Compare stock returns with
-                      <select name="benchmark">
-                        <option value="QQQ">QQQ · Nasdaq-100</option>
-                        <option value="SPY">SPY · S&amp;P 500</option>
-                        <option value="DIA">DIA · Dow Jones Industrial Average</option>
-                        <option value="IWM">IWM · Russell 2000</option>
-                      </select>
-                    </label>
+                    <div class="sub" id="benchmark-option">
+                      <p>Compare stock returns with</p>
+                      <label class="check"><input type="radio" name="benchmark" value="QQQ" />QQQ · Nasdaq-100</label>
+                      <label class="check"><input type="radio" name="benchmark" value="SPY" />SPY · S&amp;P 500</label>
+                      <label class="check"><input type="radio" name="benchmark" value="DIA" />DIA · Dow Jones Industrial Average</label>
+                      <label class="check"><input type="radio" name="benchmark" value="IWM" />IWM · Russell 2000</label>
+                    </div>
                   </div>
                   <div class="feed">
                     <label class="check"><input type="checkbox" name="markets" value="commodities" />Commodity futures <small>Yahoo Finance</small></label>
@@ -441,9 +453,8 @@
                     <label class="check"><input type="checkbox" name="extras" value="reference" />Spot price comparisons</label>
                     <small>Requires gold or silver futures (GC=F, SI=F) or ETH on Base</small>
                   </div>
-                </details>
-                <details class="feed-group">
-                  <summary>Prediction markets</summary>
+                </div>
+                <div class="feed-group" data-category="Predictions">
                   <div class="feed">
                     <label class="check"><input type="checkbox" name="markets" value="prediction-markets" />Event prices <small>Polymarket</small></label>
                     <div class="sub" data-for="prediction-markets" id="manual-events">
@@ -467,26 +478,23 @@
                       </div>
                     </div>
                   </div>
-                </details>
-                <details class="feed-group">
-                  <summary>Crypto &amp; networks</summary>
+                </div>
+                <div class="feed-group" data-category="Crypto">
                   <div class="feed">
                     <label class="check"><input type="checkbox" name="markets" value="crypto" />Decentralized exchange quotes <small>Base</small></label>
                     <small>WETH/USDC on Uniswap and PancakeSwap · 0.07 and 0.70 WETH</small>
                     <label class="check sub" data-for="crypto"><input name="base_status" type="checkbox" />Base network status</label>
                   </div>
                   <div class="feed"><label class="check"><input type="checkbox" name="extras" value="execution" />Trade size quotes &amp; block failures <small>Requires Base quotes</small></label></div>
-                </details>
-                <details class="feed-group">
-                  <summary>Economy &amp; policy</summary>
+                </div>
+                <div class="feed-group" data-category="Economy">
                   <div class="feed"><label class="check"><input type="checkbox" name="extras" value="macro" />Interest rates &amp; currencies <small>Treasury yields and dollar index</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="extras" value="releases" />Inflation &amp; employment <small>BLS · CPI and nonfarm payrolls</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="cpi" />Inflation releases <small>BLS</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="jobs" />Employment releases <small>BLS</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="fed" />Federal Reserve press releases</label></div>
-                </details>
-                <details class="feed-group">
-                  <summary>News &amp; discussion</summary>
+                </div>
+                <div class="feed-group" data-category="News">
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="markets" />Market news <small>CNBC</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="hn" />Hacker News front page</label></div>
                   <div class="feed">
@@ -495,76 +503,83 @@
                   </div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="coreweave" />CoreWeave investor news</label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="oracle" />Oracle investor news</label></div>
-                </details>
-                <details class="feed-group">
-                  <summary>AI &amp; technology</summary>
+                </div>
+                <div class="feed-group" data-category="AI &amp; tech">
                   <div class="feed"><label class="check"><input type="checkbox" name="extras" value="downloads" />Model downloads <small>Hugging Face · 30 days</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="lab-usage" />AI usage headlines <small>Google News</small></label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="openai" />OpenAI news</label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="anthropic" />Anthropic newsroom</label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="google-ai" />Google AI news</label></div>
                   <div class="feed"><label class="check"><input type="checkbox" name="rss" value="huggingface" />Hugging Face blog</label></div>
-                </details>
-                <p class="mcp-link"><a href="/providers" target="_blank" rel="noopener" class="report-link">Explore MCP providers ↗</a>
-                  <small>Connected agents can request more public data on demand, including filings, options and crypto. These sources run separately from scheduled scans.</small></p>
+                </div>
+                </div>
               </div>
-              <div>
+              <div id="feed-sidebar">
+                <div class="selection">
+                  <div class="line"><strong>In this mandate</strong><span id="selected-count"></span></div>
+                  <div id="chosen-feeds"></div>
+                </div>
                 <fieldset class="preview">
                   <legend>Public request preview</legend>
                   <div id="preview" aria-live="polite"></div>
                   <small>Saving applies on the next scan. Start monitoring with</small><code>{{CLI}} watch</code>
                 </fieldset>
-                <fieldset>
-                  <legend>Scan schedule</legend>
-                  <small id="schedule-note"></small>
-                  <label
-                    >Market scans, seconds<input type="number" required name="interval" min="1" max="86400"
-                  /></label>
-                  <label
-                    >News and status, seconds<input
-                      type="number"
-                      required
-                      name="news_interval"
-                      min="1"
-                      max="604800"
-                  /></label>
-                  <p>
-                    Collection continues during analysis. If several snapshots arrive, the analyst takes the
-                    newest one next. Earlier snapshots stay in local history.
-                  </p>
-                  <label
-                    >Public history, days<input
-                      name="retention_days"
-                      type="number"
-                      min="0"
-                      max="3650"
-                      required
-                  /></label>
-                  <p>
-                    Zero keeps all history. A positive limit deletes older Rust snapshots and eligible news
-                    after a successful scan. Cards and lessons stay.
-                  </p>
-                </fieldset>
+                <a class="report-link" href="#/schedule" id="schedule-link">Scan schedule →</a>
               </div>
             </div>
             <footer>
               <span id="dirty"></span><button type="reset">Reset</button
-              ><button class="primary">Save collection</button>
+              ><button class="primary">Save feeds</button>
             </footer>
+          </form>
+        </section>
+        <section id="schedule" hidden>
+          <h2>Scan schedule</h2>
+          <p>Set how often this mandate collects data while research is running. <a class="report-link" href="#/hours">Working hours</a> apply to all mandates.</p>
+          <form id="schedule-form">
+            <div class="layout">
+              <fieldset>
+                <legend>Scan frequency</legend>
+                <p>Market feeds and MCP actions run each scan. Providers can see request timing.</p>
+                <div class="action-options" id="scan-presets" role="group" aria-label="Scan frequency">
+                  <button type="button" value="60">1 min</button>
+                  <button type="button" value="300">5 min</button>
+                  <button type="button" value="900">15 min</button>
+                  <button type="button" value="3600">1 hour</button>
+                  <button type="button" value="86400">Daily</button>
+                </div>
+                <label>Scan interval in seconds<input type="number" required name="interval" min="1" max="86400" /></label>
+                <label>News and status interval in seconds<input type="number" required name="news_interval" min="1" max="604800" /></label>
+                <small>News and status refresh on the first scan after their interval passes.</small>
+              </fieldset>
+              <div>
+                <fieldset class="preview">
+                  <legend>Schedule preview</legend>
+                  <div id="schedule-preview" aria-live="polite"></div>
+                </fieldset>
+                <fieldset>
+                  <legend>Public history</legend>
+                  <small id="schedule-note"></small>
+                  <label>Days to keep<input name="retention_days" type="number" min="0" max="3650" required /></label>
+                  <p>Zero keeps all history. A positive limit deletes older snapshots and eligible news after a successful scan. Cards and lessons stay.</p>
+                </fieldset>
+              </div>
+            </div>
+            <footer><span id="schedule-dirty"></span><button type="reset">Reset</button><button class="primary">Save schedule</button></footer>
           </form>
         </section>
         <section id="private" hidden>
           <div class="line">
-            <h2>Private instructions</h2>
-            <span class="tag">OpenShell B</span>
+            <h2>Instructions</h2>
+            <span id="instruction-mode" class="tag">OpenShell B</span>
           </div>
-          <p>
+          <p id="instruction-note">
             Your research question guides the analyst. The public collector never receives it. If you opt into
             Bedrock, private prompts and tool results go to AWS.
           </p>
           <form id="private-form">
             <fieldset>
-              <legend>Research mandate</legend>
+              <legend>Research question</legend>
               <label>Mandate name<input name="title" maxlength="80" required /></label>
               <label
                 >What should the analyst look for?<textarea
@@ -581,7 +596,7 @@
           </form>
           <fieldset>
             <legend>Data needed for this question</legend>
-            <p>Local suggestions update as you type. Review public symbols and sources before saving the collection.</p>
+            <p>Local suggestions update as you type. Review public symbols and sources before saving feeds.</p>
             <div id="evidence-plan" aria-live="polite"></div>
             <button id="apply-evidence" type="button" disabled>Review suggested feed changes</button>
           </fieldset>

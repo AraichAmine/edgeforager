@@ -231,7 +231,9 @@ function firstRun(data) {
     $("welcome-title").textContent = "Your research mandates";
     const names = data.mandates.filter((m) => m.enabled).map((m) => m.name);
     $("welcome-note").textContent = "Watching " + names.join(", ") +
-      " when research is running. The first scan records prices. Open Alerts for qualifying moves or Settings → Private instructions to manage your mandates.";
+      (data.mandates.some(m => m.enabled && m.settings.plugins?.length)
+        ? " when research is running. Provider readings appear here after each scan."
+        : " when research is running. The first scan records prices. Open Profile settings → Alerts for qualifying moves or Mandates to edit your watch.");
     for (const id of ["quote-tools", "profile-options", "command-note", "aws-guide"]) $(id).hidden = true;
     $("welcome-phone").hidden = !hasProfile;
     $("first-commands").replaceChildren(commandButton("Check once", "watch --cycles 1"));
@@ -270,7 +272,9 @@ function renderCards(cards, html) {
     if (card.querySelector(".evidence").open)
       expanded.set(card.dataset.key, card.querySelector(".raw").open);
   }
+  const readings = new Set([...cards.querySelectorAll(".provider-results details[open]")].map(el => el.dataset.key));
   cards.innerHTML = html;
+  for (const el of cards.querySelectorAll(".provider-results details")) el.open = readings.has(el.dataset.key);
   for (const card of cards.querySelectorAll(".finding")) {
     if (!expanded.has(card.dataset.key)) continue;
     card.querySelector(".evidence").open = true;
@@ -345,9 +349,12 @@ function showTab(name) {
   if (name !== "reviews" && !sections.some((s) => s.id === name)) name = "findings";
   const previousPage = document.body.dataset.page;
   document.body.dataset.page = name;
-  $("mandate-panel").hidden = !["private", "collection"].includes(name);
-  togglePicker(false);
-  // Keep old bookmarks working without adding a fourth navigation tab.
+  $("mandate-panel").hidden = !["private", "collection", "schedule"].includes(name);
+  if (!$("mandate-panel").hidden && $("mandate-list").scrollWidth > $("mandate-list").clientWidth) {
+    $("mandate-list").scrollLeft = $("mandate-list").querySelector('[aria-pressed="true"]')?.offsetLeft || 0;
+  }
+  $("profile-heading").hidden = !["hours", "alerts"].includes(name);
+  // Preserve old validation bookmarks.
   if (page === "validation") {
     history.replaceState(null, "", "#/findings");
     validation.open();
@@ -397,7 +404,7 @@ function row(container, title, value, tag = "article") {
 const titleField = privateForm.elements.namedItem("title");
 function draftChanged() {
   return selected && (titleField.value !== selected.name ||
-    privateForm.elements.mandate.value !== selected.question || $("dirty").textContent);
+    privateForm.elements.mandate.value !== selected.question || $("dirty").textContent || $("schedule-dirty").textContent);
 }
 function marketNames(m) {
   const s = m.settings, labels = [];
@@ -411,7 +418,8 @@ function marketNames(m) {
   if (s.markets.includes("crypto")) labels.push("Base WETH/USDC");
   if (s.markets.includes("stocks")) labels.push(...s.stocks);
   if (s.extras?.includes("tech-index")) labels.push((s.benchmark || "QQQ") + " benchmark");
-  return labels.join(" · ");
+  for (const p of s.plugins || []) labels.push(feeds.providerName(p.provider));
+  return [...new Set(labels)].join(" · ");
 }
 function renderAlertMandates() {
   const list = $("alert-mandate-list");
@@ -451,25 +459,10 @@ function renderAlertMandates() {
     list.append(line);
   }
 }
-function togglePicker(open) {
-  $("mandate-options").hidden = !open;
-  $("mandate-picker").setAttribute("aria-expanded", String(open));
-  if (open) {
-    if (!$("mandate-search").hidden) $("mandate-search").focus();
-    $("mandate-list").querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
-  }
-}
-$("mandate-picker").onclick = () => togglePicker($("mandate-options").hidden);
-$("mandate-panel").onkeydown = (e) => {
-  if (e.key === "Escape") {
-    togglePicker(false);
-    $("mandate-picker").focus();
-  }
-};
 $("mandate-search").oninput = () => drawMandates();
 function drawMandates() {
   const list = $("mandate-list");
-  // Keep keyboard focus in the open picker during periodic status refreshes.
+  // Keep keyboard focus in the mandate list during periodic status refreshes.
   const focusId = list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   list.replaceChildren();
   const search = $("mandate-search");
@@ -491,15 +484,16 @@ function drawMandates() {
     name.textContent = m.name;
     status.className = "tag " + (m.enabled ? "good" : "neutral");
     status.textContent = m.enabled ? "Enabled" : "Paused";
-    detail.textContent = marketNames(m);
+    detail.textContent = "Every " + duration(m.settings.interval) + " · " + marketNames(m);
+    button.title = m.name + " · " + detail.textContent;
     line.append(name, detail);
     button.append(line, status);
     button.onclick = () => {
       if (savingMandate) return;
-      if (m.id === selected?.id) return togglePicker(false);
+      if (m.id === selected?.id) return;
       if (draftChanged() && !confirm("Discard unsaved changes and switch mandates?")) return;
       chooseMandate(m);
-      $("mandate-picker").focus();
+
     };
     list.append(button);
     if (focusId === m.id) button.focus({preventScroll:true});
@@ -508,9 +502,6 @@ function drawMandates() {
   $("mandate-toggle").disabled = !hasProfile;
   $("mandate-toggle").textContent = selected?.enabled ? "Pause mandate" : "Enable mandate";
   $("mandate-delete").hidden = selected?.id === "default";
-  $("mandate-name").textContent = selected.name;
-  $("mandate-state").textContent = selected.enabled ? "Enabled" : "Paused";
-  $("mandate-state").className = "tag " + (selected.enabled ? "good" : "neutral");
   renderAlertMandates();
 }
 function chooseMandate(m) {
@@ -523,18 +514,22 @@ function chooseMandate(m) {
   titleField.value = m.name;
   privateForm.querySelector("button").disabled = !hasProfile;
   const shared = m.id !== "default";
-  form.elements.interval.readOnly = false;
-  form.elements.news_interval.readOnly = false;
-  form.elements.retention_days.readOnly = shared;
+  scheduleForm.elements.retention_days.readOnly = shared;
   $("schedule-note").textContent = shared ?
-    "Scan and news intervals apply to this mandate. History retention is shared in " + roster[0].name + "." :
-    "Scan and news intervals apply to this mandate. History retention applies to every mandate.";
+    "Shared across mandates. Edit this in " + roster[0].name + "." :
+    "Shared across all mandates.";
+  fillSchedule(m.settings);
   fill(m.settings);
   drawMandates();
-  togglePicker(false);
+  const active = $("mandate-list").querySelector('[aria-pressed="true"]');
+  if (active) {
+    const list = $("mandate-list");
+    list.scrollLeft = active.offsetLeft;
+    list.scrollTop = active.offsetTop;
+  }
   planEvidence();
 }
-async function changeMandate(action, fields = {}) {
+async function changeMandate(action, fields = {}, scheduleOnly = false) {
   if (savingMandate) throw new Error("A save is already in progress.");
   savingMandate = true;
   try {
@@ -548,7 +543,7 @@ async function changeMandate(action, fields = {}) {
     roster = roster.map((m) => m.id === result.id ? result : m);
     if (action === "feeds") {
       selected = result;
-      fill(result.settings);
+      savedPublic(result.settings, scheduleOnly);
       drawMandates();
       planEvidence();
     } else if (action === "edit") {
@@ -570,6 +565,7 @@ $("mandate-new").onclick = () => {
   if (draftChanged()) return message("Save or reset your changes before creating a mandate.", true);
   $("mandate-create").reset();
   $("copy-source").textContent = "Starts paused. If no market is identified or suggestions are off, the draft copies feeds from " + selected.name + ". Review before enabling.";
+  feeds.resetNew();
   $("create-error").textContent = "";
   $("new-mandate").showModal();
 };
@@ -578,9 +574,9 @@ $("mandate-create").onsubmit = async (e) => {
   e.preventDefault();
   const data = new FormData(e.currentTarget);
   try {
-    await changeMandate("create", {from: selected.id, name: data.get("title"), question: data.get("question"), suggest_feeds: data.has("suggest")});
+    await changeMandate("create", {from: selected.id, name: data.get("title"), question: data.get("question"), suggest_feeds: data.has("suggest"), plugins: feeds.newActions()});
     $("new-mandate").close();
-    location.hash = "/private";
+    location.hash = "/collection";
     savedQuestion = selected.question;
     lastDraft = null;
     planEvidence();
@@ -588,7 +584,7 @@ $("mandate-create").onsubmit = async (e) => {
 };
 $("mandate-toggle").onclick = async () => {
   if (draftChanged()) return message("Save or reset your changes before changing the mandate status.", true);
-  if (!selected.enabled && !confirm("Enable " + selected.name + " with these public markets?\n" + marketNames(selected) + "\nReview Data feeds first if you need to change the requests.")) return;
+  if (!selected.enabled && !confirm("Enable " + selected.name + " with these public feeds?\n" + marketNames(selected) + "\nReview Data feeds first if you need to change the requests.")) return;
   try {
     await changeMandate("enable", {enabled: !selected.enabled});
     message(selected.enabled ? "Enabled for the next scan." : "Paused. Any current scan may finish.");
@@ -601,65 +597,14 @@ $("mandate-delete").onclick = async () => {
 };
 
 const catalog = $("catalog");
-const groups = [...catalog.querySelectorAll(".feed-group")];
 const preset = form.querySelector('[value="event-moves"]');
 const market = value => form.querySelector('[name="markets"][value="' + value + '"]');
 const extra = value => form.querySelector('[name="extras"][value="' + value + '"]');
-const selectedOnly = $("feed-selected");
-const searchFeeds = $("feed-search");
-for (const group of groups) {
-  const title = group.querySelector("summary");
-  group.dataset.category = title.textContent;
-  title.append(document.createElement("small"));
-}
-function filterFeeds() {
-  const term = searchFeeds.value.trim().toLowerCase();
-  const only = selectedOnly.getAttribute("aria-pressed") === "true";
-  let total = 0, visible = 0;
-  for (const group of groups) {
-    let count = 0, matches = 0;
-    for (const feed of group.querySelectorAll(".feed")) {
-      const box = feed.querySelector('input[type="checkbox"]');
-      const on = box.checked && !box.disabled;
-      if (on) count++;
-      const symbols = [...feed.querySelectorAll("input:not([type=checkbox])")].map(el => el.value);
-      const text = [group.dataset.category, feed.textContent, ...symbols].join(" ").toLowerCase();
-      feed.hidden = (only && !on) || !text.includes(term);
-      if (!feed.hidden) matches++;
-    }
-    group.querySelector("summary small").textContent = count ? count + " selected" : "";
-    group.hidden = !matches;
-    if (term || only) {
-      if (!group.hasAttribute("data-expanded")) group.dataset.expanded = String(group.open);
-      group.open = Boolean(matches);
-    } else if (group.hasAttribute("data-expanded")) {
-      group.open = group.dataset.expanded === "true";
-      delete group.dataset.expanded;
-    }
-    visible += matches;
-    total += count;
-  }
-  selectedOnly.textContent = "Selected (" + total + ")";
-  $("feed-empty").hidden = visible > 0;
-}
-function clearFilters() {
-  searchFeeds.value = "";
-  selectedOnly.setAttribute("aria-pressed", "false");
-  filterFeeds();
-}
-searchFeeds.oninput = filterFeeds;
-searchFeeds.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
-selectedOnly.onclick = () => {
-  selectedOnly.setAttribute("aria-pressed", String(selectedOnly.getAttribute("aria-pressed") !== "true"));
-  filterFeeds();
-};
-$("clear-filters").onclick = clearFilters;
+const feeds = feedCatalog({ $, request, preset, changed() { preview(); planEvidence(); } });
 $("leave-preset").onclick = () => {
   preset.checked = false;
-  clearFilters();
-  preset.dispatchEvent(new Event("input", {bubbles:true}));
-  preset.closest(".feed-group").open = true;
-  preset.focus();
+  preview();
+  planEvidence();
 };
 function syncFeedControls() {
   // Keep the standard draft in the controls so leaving the preset before saving restores it.
@@ -680,7 +625,8 @@ function current() {
   const data = new FormData(form),
     result = {};
   for (const [key, before] of Object.entries(original)) {
-    if (key === "benchmark") continue;
+    if (key === "benchmark" || key === "plugins") continue;
+    if (scheduleKeys.includes(key)) { result[key] = before; continue; }
     const raw = data.get(key);
     if (["markets", "rss", "extras"].includes(key)) {
       const selected = data.getAll(key);
@@ -705,6 +651,7 @@ function current() {
     result.markets = ["prediction-markets"];
     result.base_status = original.base_status;
   }
+  if (!preset.checked && feeds.actions().length) result.plugins = feeds.actions();
   const benchmark = result.extras.includes("tech-index") ? data.get("benchmark") : original.benchmark;
   if (benchmark && benchmark !== "QQQ") result.benchmark = benchmark;
   // A hidden field cannot receive a validation prompt. Retain its last saved value
@@ -724,15 +671,16 @@ function current() {
 function preview() {
   if (!original) return;
   syncFeedControls();
+  $("schedule-link").textContent = "Every " + duration(original.interval) + " · Edit schedule →";
   const settings = current(),
     version = ++previewVersion;
-  document
-    .querySelectorAll("[data-for]")
-    .forEach((el) => (el.hidden = !settings.markets.includes(el.dataset.for)));
-  $("manual-events").hidden = form.elements.event_limit.disabled;
-  $("benchmark-option").hidden = !settings.extras.includes("tech-index");
-  filterFeeds();
-  $("topics").hidden = !settings.hacker_news;
+  feeds.render();
+  const readingsOnly = settings.plugins?.length && !settings.markets.length;
+  $("instruction-mode").textContent = readingsOnly ? "Readings only" : preset.checked ? "Price alerts" : "OpenShell B";
+  $("instruction-note").textContent = readingsOnly
+    ? "This mandate saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
+    : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
+    : "Your research question guides the analyst. The public collector never receives it. If you opt into Bedrock, private prompts and tool results go to AWS.";
   $("dirty").textContent = Object.keys({...original, ...settings}).some(k =>
     JSON.stringify(original[k]) !== JSON.stringify(settings[k])) ? "Unsaved changes" : "";
   const out = $("preview");
@@ -768,6 +716,8 @@ function preview() {
         p.extras.map(s => feedName(s, p.benchmark)).join(" · "), "div");
       if (settings.interval === 1200 && p.extras?.includes("reference") && p.commodities.some(s => ["GC=F","SI=F"].includes(s)))
         row(out, "Metals timer", "When installed, one extra spot quote per selected metal midway between scans.", "div");
+      for (const action of p.plugins || []) row(out, feeds.providerName(action.provider), feeds.publicInputs(action), "div");
+      if (p.plugins?.length && !settings.markets.length) row(out, "Readings only", "Saved in Findings without analyst scoring.", "div");
       if (p.topics.length) row(out, "Hacker News", p.topics.join(", "), "div");
       if (p.rss.length)
         row(
@@ -783,16 +733,15 @@ function preview() {
 }
 function fill(s) {
   original = s;
+  previewSchedule();
   form.elements.benchmark.value = s.benchmark || "QQQ";
   for (const el of form.elements) {
     const val = s[el.name];
-    if (val === undefined) continue;
+    if (val === undefined || el.name === "benchmark") continue;
     if (el.type === "checkbox") el.checked = Array.isArray(val) ? val.includes(el.value) : val;
     else el.value = Array.isArray(val) ? val.join(", ") : val;
   }
-  syncFeedControls();
-  clearFilters();
-  for (const group of groups) group.open = Boolean(group.querySelector("input:checked:enabled"));
+  feeds.load(s.plugins || []);
   preview();
 }
 function feedName(id, benchmark) {
@@ -855,9 +804,10 @@ function planEvidence(retry = false) {
       apply.onclick = () => {
         if (draft !== JSON.stringify([selected?.id, privateForm.elements.mandate.value.trim(), current()])) return planEvidence();
         const saved = original;
-        fill(result.settings);
+        savedPublic(result.settings, scheduleOnly);
         original = saved;
         preview();
+        previewSchedule();
         planEvidence();
         location.hash = "/collection";
       };
@@ -868,50 +818,70 @@ function planEvidence(retry = false) {
 }
 privateForm.elements.mandate.addEventListener("input", planEvidence);
 form.oninput = (e) => {
-  if (e.target === searchFeeds) return;
-  if (e.target === preset && preset.checked) {
-    if (!confirm("Use price alerts only? Saving will replace the other feeds and manual event IDs for this mandate.")) {
-      preset.checked = false;
-      return;
-    }
-    clearFilters();
-  }
+  if (e.target.type === "search") return;
   preview();
   planEvidence();
 };
-// Reveal an invalid control even if the user has filtered or collapsed its group.
-catalog.addEventListener("invalid", (e) => {
-  clearFilters();
-  e.target.closest(".feed-group").open = true;
-}, true);
 form.onreset = (e) => {
   e.preventDefault();
   fill(original);
   planEvidence();
   message("");
 };
-form.onsubmit = async (e) => {
-  e.preventDefault();
-  try {
-    const settings = current();
-    if (
-      settings.retention_days &&
-      settings.retention_days !== original.retention_days &&
-      !confirm(
-        "After a successful scan, delete eligible public history older than " +
-          settings.retention_days +
-          " days?",
-      )
-    )
-      return;
-    if (hasProfile) await changeMandate("feeds", {settings});
-    else fill((await request("/api/collection", {settings, previous: original})).settings);
-    message("Collection saved. The next scan uses these settings unless the command overrides them.");
-    await update();
-  } catch (err) {
-    message(err.message, true);
+// Separate drafts share a single revision. Saving one tab never publishes or
+// discards pending changes from the other.
+const scheduleForm = $("schedule-form");
+const scheduleKeys = ["interval", "news_interval", "retention_days"];
+function duration(seconds) {
+  for (const [unit, name] of [[86400,"day"],[3600,"hour"],[60,"minute"],[1,"second"]]) {
+    if (seconds > 0 && seconds % unit === 0) return seconds === unit ? name : seconds / unit + " " + name + "s";
   }
+  return "—";
+}
+function scheduleDraft() {
+  return Object.fromEntries(scheduleKeys.map(k => [k, scheduleForm.elements[k].valueAsNumber]));
+}
+function previewSchedule() {
+  const draft = scheduleDraft(), out = $("schedule-preview");
+  for (const b of $("scan-presets").children) b.setAttribute("aria-pressed", String(Number(b.value) === draft.interval));
+  $("schedule-dirty").textContent = scheduleKeys.some(k => draft[k] !== original[k]) ? "Unsaved changes" : "";
+  out.replaceChildren();
+  if (!scheduleForm.matches(":valid")) { out.textContent = "Check the interval and history limits."; return; }
+  row(out, "Scan every " + duration(draft.interval), "News and status at most once every " +
+    duration(Math.ceil(draft.news_interval / draft.interval) * draft.interval) + ".", "div");
+  if (selected && !selected.enabled) row(out, "Paused", "Enable this mandate to run it on schedule.", "div");
+}
+function fillSchedule(s) {
+  for (const k of scheduleKeys) scheduleForm.elements[k].value = s[k];
+}
+for (const b of $("scan-presets").children) b.onclick = () => {
+  scheduleForm.elements.interval.value = b.value;
+  previewSchedule();
 };
+scheduleForm.oninput = previewSchedule;
+scheduleForm.onreset = e => { e.preventDefault(); fillSchedule(original); previewSchedule(); };
+function savedPublic(settings, scheduleOnly) {
+  if (scheduleOnly) {
+    original = settings;
+    fillSchedule(settings);
+    previewSchedule();
+    preview();
+  } else fill(settings);
+}
+async function savePublic(e) {
+  e.preventDefault();
+  const scheduleOnly = e.currentTarget === scheduleForm;
+  const settings = scheduleOnly ? {...original, ...scheduleDraft()} : current();
+  if (settings.retention_days && settings.retention_days !== original.retention_days &&
+      !confirm("After a successful scan, delete eligible public history older than " + settings.retention_days + " days?")) return;
+  try {
+    if (hasProfile) await changeMandate("feeds", {settings}, scheduleOnly);
+    else savedPublic((await request("/api/collection", {settings, previous: original})).settings, scheduleOnly);
+    message((scheduleOnly ? "Schedule" : "Feeds") + " saved. Changes apply on the next scan unless the command overrides them.");
+    await update();
+  } catch (err) { message(err.message, true); }
+}
+form.onsubmit = scheduleForm.onsubmit = savePublic;
 privateForm.onsubmit = async (e) => {
   e.preventDefault();
   try {
@@ -940,7 +910,7 @@ async function update() {
     else drawMandates();
     const setup = document.body.dataset.cli + " setup";
     $("private-hint").textContent = currentModel ? "Model · " + currentModel :
-      hasProfile ? "Price watches run without a model. Use " + setup + " to add one." :
+      hasProfile ? "Price alerts and provider-only scans run without a model. Use " + setup + " to add one." :
       "Create a profile with " + setup + " first.";
   }
   revision = data.activity.revision;

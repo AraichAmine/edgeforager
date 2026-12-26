@@ -651,6 +651,7 @@ pub fn worker(p: &Plan, id: &str, spot_only: bool) -> Result<V> {
     if spot_only {
         ensure!(
             p.asset() == "commodities"
+                && p.plugins.is_empty()
                 && p.extras == ["reference"]
                 && p.commodities
                     .iter()
@@ -706,6 +707,7 @@ pub fn worker(p: &Plan, id: &str, spot_only: bool) -> Result<V> {
         }
     }
     let mut extra = evidence::collect(&config, p, &prices, &mut writes, &mut errors)?;
+    crate::sources::scheduled::collect(&p.plugins, &mut extra, &mut writes, &mut errors)?;
     let mut raw = V::Null;
     if p.base {
         let mut buf = vec![];

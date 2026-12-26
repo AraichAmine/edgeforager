@@ -21,13 +21,13 @@ article li{{margin-top:8px}}article code,em{{font-size:13px}}em{{color:#ffcdab;d
 .topics code{{display:inline-block;margin:4px 0;padding:3px 8px;background:#141329;border-radius:6px}}
 </style></head>
 <body><a href="./">← Dashboard</a><h1>Data providers &amp; MCP</h1>
-<p>Choose which public sources the command line and connected agents can query on demand. The Model Context Protocol (MCP) lets agents use EdgeForager’s read-only tools on this computer. Scheduled scans use their own feeds.</p>
+<p>Choose which public sources the command line and connected agents can query on demand. The Model Context Protocol (MCP) lets agents use EdgeForager’s read-only tools on this computer. These permissions also apply to scheduled provider actions. <a href="/#/collection">Choose feeds for each mandate</a> under Mandates. Disabling a required provider blocks the affected scan.</p>
 <section>
 <details><summary>Available tools and snapshot topics</summary>
   <dl>{tools}</dl>
   <p>Use a topic with <code>edgeforager_snapshot</code>. Disabled sources are skipped.</p>
   <div class="topics">{topics}</div>
-  <p>Search predictions across Polymarket, Kalshi and Manifold. Only the CLI can save readings. To update Saved market data, run <code>edgeforager sources snapshot recession --save</code>.</p>
+  <p>Search predictions across Polymarket, Kalshi and Manifold. Scheduled readings appear in Findings. To update Saved market data, run <code>edgeforager sources snapshot recession --save</code>.</p>
 </details>
 <details><summary>Connect an agent via MCP</summary>
   <p>Add this server to your MCP client, replace the command with the absolute path to the binary and reconnect. Set <code>EDGEFORAGER_HOME</code> in the client for a custom profile.</p>

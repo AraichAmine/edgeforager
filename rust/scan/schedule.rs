@@ -472,7 +472,10 @@ pub(super) fn produce(
             }
             count += 1;
             let mut observations = vec![];
-            let admission = if requested.iter().all(|group| group.full.event_moves()) {
+            let admission = if requested
+                .iter()
+                .all(|group| group.full.event_moves() || group.full.providers_only())
+            {
                 V::Null
             } else {
                 check_admission(persist)?
@@ -647,6 +650,12 @@ mod tests {
         let mut paused = m.clone();
         paused.enabled = false;
         paused.settings.markets = vec!["stocks".into()];
+        let mut with_provider = other.clone();
+        with_provider.settings.plugins =
+            serde_json::from_value(json!([{"provider":"fred","action":"fred_signal"}]))?;
+        let separate = groups(vec![m.clone(), with_provider])?;
+        assert_eq!(separate.len(), 2);
+        assert!(separate.iter().any(|g| !g.quiet.plugins.is_empty()));
         let runs = groups(vec![m, other, markets, paused])?;
         assert_eq!(runs.len(), 2);
         assert_eq!(runs[0].full.asset(), "all");

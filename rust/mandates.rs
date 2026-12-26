@@ -104,7 +104,10 @@ pub fn load() -> Result<Vec<Mandate>> {
 }
 fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
-    active.peek().is_some() && active.all(|m| m.settings.extras.iter().any(|e| e == "event-moves"))
+    active.peek().is_some()
+        && active.all(|m| {
+            m.settings.markets.is_empty() || m.settings.extras.iter().any(|e| e == "event-moves")
+        })
 }
 
 pub fn prices_only() -> Result<bool> {
@@ -169,7 +172,19 @@ pub fn save(data: &V) -> Result<V> {
                 !q.is_empty() && q.len() <= 4096,
                 "Write between 1 and 4096 bytes of instructions."
             );
-            if action == "create" && data["suggest_feeds"] == true {
+            if action == "create" && data.get("plugins").is_some() && data["plugins"] != json!([]) {
+                let mut settings = Settings::defaults()?;
+                settings.markets.clear();
+                settings.base_status = false;
+                settings.hacker_news = false;
+                settings.plugins = serde_json::from_value(data["plugins"].clone())?;
+                settings.interval = list[index].settings.interval;
+                settings.news_interval = list[index].settings.news_interval;
+                settings.retention_days = list[0].settings.retention_days;
+                settings.plan("", true)?;
+                crate::sources::scheduled::check_access(&settings.plugins)?;
+                list[index].settings = settings;
+            } else if action == "create" && data["suggest_feeds"] == true {
                 // Use only local deterministic suggestions for this paused
                 // draft. Never silently import another mandate's public terms.
                 let mut empty = Settings::defaults()?;
@@ -193,6 +208,9 @@ pub fn save(data: &V) -> Result<V> {
             list[index].question = q.to_owned();
         }
         "enable" => {
+            if data["enabled"] == true {
+                crate::sources::scheduled::check_access(&list[index].settings.plugins)?;
+            }
             list[index].enabled = data["enabled"]
                 .as_bool()
                 .context("Choose whether to run this mandate")?
@@ -200,6 +218,7 @@ pub fn save(data: &V) -> Result<V> {
         "feeds" => {
             let s: Settings = serde_json::from_value(data["settings"].clone())?;
             s.plan("", true)?;
+            crate::sources::scheduled::check_access(&s.plugins)?;
             if index > 0 {
                 let root = &list[0].settings;
                 ensure!(
