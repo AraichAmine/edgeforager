@@ -89,6 +89,15 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     assert!(!dash.html.contains(r#"data-view="validation""#));
     assert!(dash.html.contains(r#"<dialog id="validation""#));
     assert!(dash.html.contains("Include related news"));
+    let picker = dash.html.find(r#"id="mandate-picker""#).unwrap();
+    let tabs = dash.html.find(r#"aria-label="Settings""#).unwrap();
+    assert!(picker < tabs);
+    assert!(dash.html[tabs..].contains("MCP providers"));
+    assert_eq!(dash.html.matches(r#"class="feed-group""#).count(), 6);
+    assert!(!dash.html.contains("QQQ benchmark only"));
+    for etf in ["QQQ", "SPY", "DIA", "IWM"] {
+        assert!(dash.html.contains(&format!(r#"<option value="{etf}">"#)));
+    }
     assert!(dash.html.contains("<h1>Market <em>research.</em></h1>"));
 
     for asset in [

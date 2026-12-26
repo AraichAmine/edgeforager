@@ -14,9 +14,13 @@ Run `./edgeforager dashboard` if the dashboard is not already running. Open [the
 
 ## Choose what to collect
 
-1. After [profile setup](getting-started.md#local-inference), open **Settings → Private instructions**. Enter your question and review the [suggested feeds](operations.md#plan-from-a-private-question).
-2. In **Settings → Data feeds**, choose markets, symbols and news sources. For the AMD example, select **QQQ benchmark only**. [Supported feeds](operations.md#choose-what-to-collect) include stocks, ETFs, commodity futures, Polymarket events and WETH/USDC quotes on Base.
+1. After [profile setup](getting-started.md#local-inference), choose a **Research mandate** at the top of **Settings**. Open **Private instructions**. Enter your question and review the [suggested feeds](operations.md#plan-from-a-private-question).
+2. Open **Data feeds**. Search by name or provider, or browse the six categories. **Selected** filters the list without changing your choices. For the AMD example, open **Stocks & commodities**, enable **Stocks & ETFs**, enter `AMD` and choose **Market benchmark → QQQ**. You can also compare against SPY, DIA or IWM. [Supported feeds](operations.md#choose-what-to-collect) include stocks, ETFs, commodity futures, Polymarket events and WETH/USDC quotes on Base.
 3. Check **Public request preview**, then select **Save collection**. Providers see symbols, search terms, IP address and timing. Keep your question, holdings and limits out of public search terms.
+
+**Prediction markets** offers two modes. **Event prices** tracks Polymarket events and can be combined with other feeds. **Price alerts** uses a dedicated Polymarket and Kalshi mandate. Expand **How alerts work** to see the fixed thresholds. **Switch to standard feeds** lets you edit a regular watch. Use **Reset** before saving to undo the switch.
+
+**Working hours** and **Alerts** apply across mandates. **MCP providers** opens the [on-demand public data directory](sources.md#connect-an-agent) in a new tab. Changes there affect the CLI and connected agents, independently of scheduled feeds.
 
 To follow several questions, select **+ New mandate**. Each mandate pairs a private question with its own feeds and schedule. Manually created mandates start paused. Review the feeds before choosing **Enable mandate**. Mandates share the portfolio, model, retention settings and alert destination. Pausing or deleting one preserves its past findings.
 

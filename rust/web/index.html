@@ -77,23 +77,34 @@
           <a href="#/reports">Saved reports</a>
           <span id="markets"></span>
         </div>
-        <div class="subnav" role="navigation" aria-label="Settings" data-parent="collection" hidden>
-          <a href="#/collection">Data feeds</a>
-          <a href="#/private">Private instructions</a>
-          <a href="#/hours">Working hours</a>
-          <a href="#/alerts">Alerts</a>
-        </div>
         <div id="mandate-panel" hidden>
           <div class="line">
-            <b>Research mandates <small id="mandate-count"></small></b>
-            <button type="button" id="mandate-new">+ New mandate</button>
+            <button id="mandate-picker" type="button" aria-expanded="false" aria-controls="mandate-options">
+              <span><small>Research mandate</small><strong id="mandate-name">Loading…</strong></span>
+              <span id="mandate-state" class="tag"></span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+            <div class="mandate-controls">
+              <button type="button" id="mandate-new">+ New mandate</button>
+              <button type="button" id="mandate-toggle"></button>
+              <button type="button" id="mandate-delete">Delete</button>
+            </div>
           </div>
-          <input type="search" id="mandate-search" hidden aria-label="Find a mandate" placeholder="Search by name, symbol or question" />
-          <div id="mandate-list" role="group" aria-label="Select a research mandate"></div>
-          <div class="line mandate-controls">
-            <small id="mandate-scope"></small>
-            <div><button type="button" id="mandate-toggle"></button>
-            <button type="button" id="mandate-delete">Delete</button></div>
+          <div id="mandate-options" hidden>
+            <small id="mandate-count"></small>
+            <input type="search" id="mandate-search" hidden aria-label="Find a mandate" placeholder="Search by name, symbol or question" />
+            <div id="mandate-list" role="group" aria-label="Select a research mandate"></div>
+          </div>
+        </div>
+        <div class="subnav" role="navigation" aria-label="Settings" data-parent="collection" hidden>
+          <div role="group" aria-label="Selected mandate">
+            <a href="#/collection">Data feeds</a>
+            <a href="#/private">Private instructions</a>
+          </div>
+          <div role="group" aria-label="Profile">
+            <a href="#/hours">Working hours</a>
+            <a href="#/alerts">Alerts</a>
+            <a href="/providers" target="_blank" rel="noopener" title="Opens in a new tab">MCP providers ↗</a>
           </div>
         </div>
         <dialog id="new-mandate">
@@ -118,7 +129,7 @@
               <button type="button" id="finding-next">Next</button>
             </div>
           </div>
-          <p><a href="/providers">Data providers →</a></p>
+          <p><a href="/providers">Data providers &amp; MCP →</a></p>
           {{PUBLIC_SNAPSHOT}}
           <article id="welcome" hidden>
             <div class="line">
@@ -388,96 +399,123 @@
         </dialog>
         <section id="collection" hidden>
           <div class="line">
-            <h2>Data feeds and schedule</h2>
-            <span class="tag">OpenShell A</span>
+            <h2>Data feeds</h2>
+            <span class="tag">Scheduled scans · OpenShell A</span>
           </div>
-          <p>
-            Choose what to request from your data feeds. Providers can see the symbols, topics and timing. Keep
-            personal details in <a class="report-link" href="#/private">Private instructions</a>.
-          </p>
+          <p>Choose at least one market for this mandate. Providers can see symbols, topics and timing.
+            Keep personal details in <a class="report-link" href="#/private">Private instructions</a>.</p>
           <form id="public-form">
             <div class="layout">
-              <div>
-                <fieldset>
-                  <legend>Markets and instruments</legend>
-                  <label class="check"
-                    ><input type="checkbox" name="markets" value="stocks" />Stocks &amp; ETFs
-                    <small>Yahoo Finance</small></label
-                  >
-                  <label class="sub" data-for="stocks"
-                    >Ticker symbols<input name="stocks" placeholder="NVDA, AMD, TSLA" autocomplete="off"
-                  /></label>
-                  <label class="check"
-                    ><input type="checkbox" name="markets" value="commodities" />Commodity futures
-                    <small>Yahoo Finance</small></label
-                  >
-                  <label class="sub" data-for="commodities"
-                    >Futures symbols<input name="commodities" placeholder="CL=F, GC=F"
-                  /></label>
-                  <label class="check"
-                    ><input type="checkbox" name="markets" value="prediction-markets" />Prediction markets
-                    <small>Polymarket or both venues</small></label
-                  >
-                  <div class="sub" data-for="prediction-markets">
-                    <label class="check"><input type="checkbox" name="extras" value="event-moves" />Polymarket and Kalshi · YES moves over 15%<small>Politics, AI and macro. Both YES prices must be at least 10% and below 90%. The best YES and NO asks must each offer at least $100 before fees. Includes venue rules when available. Use this market alone with other feeds and Hacker News off. No analyst score required.</small></label>
-                    <label class="check" id="eventNewsOption" hidden><input type="checkbox" name="extras" value="event-news" />Include related news<small>Search Google News for fixed topics on every catalogue scan. Match headlines locally and fall back to venue details.</small></label>
-                    <label
-                      >Event IDs <small>Leave blank for active events</small
-                      ><input name="event_ids" placeholder="Comma-separated numeric IDs" /></label
-                    ><label
-                      >Maximum events<input name="event_limit" type="number" min="1" max="30" required
-                    /></label>
+              <div id="catalog">
+                <div class="feed-tools">
+                  <input id="feed-search" type="search" aria-label="Search feeds" placeholder="Find a feed or provider" autocomplete="off" />
+                  <button id="feed-selected" type="button" aria-pressed="false">Selected</button>
+                </div>
+                <div id="preset-notice" hidden>
+                  <p><b>Price alerts</b> use a dedicated mandate. Switch to combine feeds or create a new mandate to keep these alerts.</p>
+                  <button type="button" id="leave-preset">Switch to standard feeds</button>
+                </div>
+                <p id="feed-empty" role="status" hidden>No matching feeds. <button type="button" id="clear-filters">Show all feeds</button></p>
+                <details class="feed-group" open>
+                  <summary>Stocks &amp; commodities</summary>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="markets" value="stocks" />Stocks &amp; ETFs <small>Yahoo Finance</small></label>
+                    <label class="sub" data-for="stocks">Ticker symbols<input name="stocks" placeholder="NVDA, AMD, TSLA" autocomplete="off" /></label>
                   </div>
-                  <label class="check"
-                    ><input type="checkbox" name="markets" value="crypto" />Crypto <small>Base</small></label
-                  >
-                  <div class="sub" data-for="crypto">
-                    <p>Uniswap and PancakeSwap · WETH/USDC<br />Both 0.07 and 0.70 WETH are always quoted.</p>
-                    <label class="check"
-                      ><input name="base_status" type="checkbox" />Base network status</label
-                    >
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="extras" value="tech-index" />Market benchmark <small>Yahoo Finance</small></label>
+                    <label class="sub" id="benchmark-option">Compare stock returns with
+                      <select name="benchmark">
+                        <option value="QQQ">QQQ · Nasdaq-100</option>
+                        <option value="SPY">SPY · S&amp;P 500</option>
+                        <option value="DIA">DIA · Dow Jones Industrial Average</option>
+                        <option value="IWM">IWM · Russell 2000</option>
+                      </select>
+                    </label>
                   </div>
-                </fieldset>
-                <fieldset>
-                  <legend>Additional measurements</legend>
-                  <label class="check"><input type="checkbox" name="extras" value="tech-index" />QQQ benchmark only</label>
-                  <label class="check"><input type="checkbox" name="extras" value="downloads" />Hugging Face model downloads (30 days)</label>
-                  <label class="check"><input type="checkbox" name="extras" value="macro" />Treasury yields and dollar index</label>
-                  <label class="check"><input type="checkbox" name="extras" value="releases" />CPI and nonfarm payrolls <small>BLS · 3h cache</small></label>
-                  <label class="check"><input type="checkbox" name="extras" value="books" />Polymarket depth and trades <small>First 8 markets</small></label>
-                  <label class="check"><input type="checkbox" name="extras" value="execution" />Base size quotes and block failures</label>
-                  <label class="check"><input type="checkbox" name="extras" value="reference" />Independent gold, silver and ETH spot prices</label>
-                </fieldset>
-                <fieldset>
-                  <legend>Discussion and news</legend>
-                  <label class="check"><input type="checkbox" name="rss" value="openai" />OpenAI news</label>
-                  <label class="check"><input type="checkbox" name="rss" value="anthropic" />Anthropic newsroom</label>
-                  <label class="check"><input type="checkbox" name="rss" value="google-ai" />Google AI news</label>
-                  <label class="check"><input type="checkbox" name="rss" value="huggingface" />Hugging Face blog</label>
-                  <label class="check"><input type="checkbox" name="rss" value="coreweave" />CoreWeave investor news</label>
-                  <label class="check"><input type="checkbox" name="rss" value="oracle" />Oracle investor news</label>
-                  <label class="check"><input type="checkbox" name="rss" value="lab-usage" />AI usage headlines via Google News</label>
-                  <label class="check"><input type="checkbox" name="rss" value="markets" />CNBC markets</label>
-                  <label class="check"><input type="checkbox" name="rss" value="cpi" />BLS inflation releases <small>Atom</small></label>
-                  <label class="check"><input type="checkbox" name="rss" value="jobs" />BLS employment releases <small>Atom</small></label>
-                  <label class="check"><input type="checkbox" name="hacker_news" />Hacker News search</label>
-                  <label class="sub" id="topics"
-                    >Public topics <small>Separate with commas</small
-                    ><input name="topics" placeholder="Use market defaults"
-                  /></label>
-                  <label class="check"
-                    ><input type="checkbox" name="rss" value="fed" />Federal Reserve press releases
-                    <small>RSS</small></label
-                  >
-                  <label class="check"
-                    ><input type="checkbox" name="rss" value="hn" />Hacker News front page
-                    <small>RSS</small></label
-                  >
-                </fieldset>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="markets" value="commodities" />Commodity futures <small>Yahoo Finance</small></label>
+                    <label class="sub" data-for="commodities">Futures symbols<input name="commodities" placeholder="CL=F, GC=F" /></label>
+                  </div>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="extras" value="reference" />Spot price comparisons</label>
+                    <small>Requires gold or silver futures (GC=F, SI=F) or ETH on Base</small>
+                  </div>
+                </details>
+                <details class="feed-group">
+                  <summary>Prediction markets</summary>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="markets" value="prediction-markets" />Event prices <small>Polymarket</small></label>
+                    <div class="sub" data-for="prediction-markets" id="manual-events">
+                      <label>Event IDs <small>Leave blank for active events</small><input name="event_ids" placeholder="Comma-separated numeric IDs" /></label>
+                      <label>Maximum events<input name="event_limit" type="number" min="1" max="30" required /></label>
+                    </div>
+                  </div>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="extras" value="books" />Order books &amp; trades <small>Requires event prices · First 8 markets</small></label>
+                  </div>
+                  <div class="feed" id="moves-feed">
+                    <label class="check"><input type="checkbox" name="extras" value="event-moves" />Price alerts <small>Polymarket &amp; Kalshi</small></label>
+                    <small>Standalone preset for politics, AI and macro markets</small>
+                    <div class="sub">
+                      <details><summary>How alerts work</summary>
+                        <p>Automatic discovery replaces manual event selection. A YES price must move more than 15% since the previous reading. Both prices must be at least 10¢ and below 90¢. Each best YES and NO ask must offer at least $100 before fees. No analyst score is required.</p>
+                      </details>
+                      <div id="eventNewsOption" hidden>
+                        <label class="check"><input type="checkbox" name="extras" value="event-news" />Include related news</label>
+                        <small>Search fixed topics on Google News each scan. Headlines are matched locally.</small>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+                <details class="feed-group">
+                  <summary>Crypto &amp; networks</summary>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="markets" value="crypto" />Decentralized exchange quotes <small>Base</small></label>
+                    <small>WETH/USDC on Uniswap and PancakeSwap · 0.07 and 0.70 WETH</small>
+                    <label class="check sub" data-for="crypto"><input name="base_status" type="checkbox" />Base network status</label>
+                  </div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="extras" value="execution" />Trade size quotes &amp; block failures <small>Requires Base quotes</small></label></div>
+                </details>
+                <details class="feed-group">
+                  <summary>Economy &amp; policy</summary>
+                  <div class="feed"><label class="check"><input type="checkbox" name="extras" value="macro" />Interest rates &amp; currencies <small>Treasury yields and dollar index</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="extras" value="releases" />Inflation &amp; employment <small>BLS · CPI and nonfarm payrolls</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="cpi" />Inflation releases <small>BLS</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="jobs" />Employment releases <small>BLS</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="fed" />Federal Reserve press releases</label></div>
+                </details>
+                <details class="feed-group">
+                  <summary>News &amp; discussion</summary>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="markets" />Market news <small>CNBC</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="hn" />Hacker News front page</label></div>
+                  <div class="feed">
+                    <label class="check"><input type="checkbox" name="hacker_news" />Hacker News search</label>
+                    <label class="sub" id="topics">Public topics <small>Separate with commas</small><input name="topics" placeholder="Use market defaults" /></label>
+                  </div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="coreweave" />CoreWeave investor news</label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="oracle" />Oracle investor news</label></div>
+                </details>
+                <details class="feed-group">
+                  <summary>AI &amp; technology</summary>
+                  <div class="feed"><label class="check"><input type="checkbox" name="extras" value="downloads" />Model downloads <small>Hugging Face · 30 days</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="lab-usage" />AI usage headlines <small>Google News</small></label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="openai" />OpenAI news</label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="anthropic" />Anthropic newsroom</label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="google-ai" />Google AI news</label></div>
+                  <div class="feed"><label class="check"><input type="checkbox" name="rss" value="huggingface" />Hugging Face blog</label></div>
+                </details>
+                <p class="mcp-link"><a href="/providers" target="_blank" rel="noopener" class="report-link">Explore MCP providers ↗</a>
+                  <small>Connected agents can request more public data on demand, including filings, options and crypto. These sources run separately from scheduled scans.</small></p>
               </div>
               <div>
+                <fieldset class="preview">
+                  <legend>Public request preview</legend>
+                  <div id="preview" aria-live="polite"></div>
+                  <small>Saving applies on the next scan. Start monitoring with</small><code>{{CLI}} watch</code>
+                </fieldset>
                 <fieldset>
-                  <legend>Shared watch schedule</legend>
+                  <legend>Scan schedule</legend>
                   <small id="schedule-note"></small>
                   <label
                     >Market scans, seconds<input type="number" required name="interval" min="1" max="86400"
@@ -506,12 +544,6 @@
                     Zero keeps all history. A positive limit deletes older Rust snapshots and eligible news
                     after a successful scan. Cards and lessons stay.
                   </p>
-                </fieldset>
-                <fieldset class="preview">
-                  <legend>Public request preview</legend>
-                  <div id="preview"></div>
-                  <small>Local preview only. Saving applies on the next scan. Start monitoring with</small
-                  ><code>{{CLI}} watch</code>
                 </fieldset>
               </div>
             </div>

@@ -20,11 +20,13 @@ edgeforager sources snapshot recession --save
 
 4. **View it on the dashboard and customize providers.** Open or refresh the analyst’s **Findings** page:
    - Expand **Saved market data** to see the last saved snapshot, its timestamp, and any missing readings.
-   - Open **Data providers** to turn individual sources on or off.
+   - Open **Data providers & MCP** to turn individual sources on or off.
 
 ## Choose data providers
 
-On the analyst’s **Findings** page, open **Data providers**. Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
+Open **Settings → MCP providers** or **Findings → Data providers & MCP**. Expand **Available tools and snapshot topics** for the six read-only tools and nine topic IDs. **Connect an agent via MCP** shows the local setup. Expand a provider to see its action names, parameters and any disabled dependencies.
+
+Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
 
 Your choice lives in the current profile under `sources/providers.json`. Turning a source off keeps saved readings. A snapshot or smoke check skips disabled feeds (including feeds whose required dependency is turned off). These settings are separate from the analyst’s collection plan.
 

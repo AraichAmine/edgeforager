@@ -112,6 +112,9 @@ struct Collection {
     /// Use event-moves alone for venue context. Add event-news for Google News on every catalogue scan.
     #[arg(long)]
     extras: Option<String>,
+    /// Comparison ETF for the tech-index feed (defaults to QQQ). Enables that feed.
+    #[arg(long, ignore_case = true)]
+    benchmark: Option<plan::Benchmark>,
     /// Approved news feeds (fed,cpi,jobs,markets,hn,openai,anthropic,google-ai,huggingface,coreweave,oracle,lab-usage). Use an empty string to disable
     #[arg(long)]
     rss: Option<String>,
@@ -160,6 +163,12 @@ impl Collection {
         ] {
             if let Some(v) = value {
                 *out = split(v);
+            }
+        }
+        if let Some(benchmark) = self.benchmark {
+            s.benchmark = benchmark;
+            if !s.extras.iter().any(|e| e == "tech-index") {
+                s.extras.push("tech-index".into());
             }
         }
         s.event_limit = self.event_limit.unwrap_or(s.event_limit);

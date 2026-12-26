@@ -25,7 +25,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "list_providers",
-        description: "Show enabled providers and action signatures",
+        description: "List providers, enabled status and public actions",
         required: &[],
         fields: &[("provider", "string")],
     },
@@ -65,6 +65,10 @@ const METHODS: &[MethodSpec] = &[
         ],
     },
 ];
+
+pub(super) fn tools() -> impl Iterator<Item = (&'static str, &'static str)> {
+    METHODS.iter().map(|m| (m.name, m.description))
+}
 
 pub fn dispatch(http: Arc<dyn Http>, folder: &Path, message: &V) -> Option<V> {
     let obj = message.as_object()?;
@@ -153,7 +157,13 @@ pub fn dispatch(http: Arc<dyn Http>, folder: &Path, message: &V) -> Option<V> {
             "list_topics" => research::topics_json(),
             "list_providers" => {
                 let prov = args.get("provider").and_then(V::as_str).unwrap_or("");
-                research::catalogue(folder, prov)?
+                let mut catalogue = research::catalogue(folder, prov)?;
+                for provider in catalogue["providers"].as_array_mut().into_iter().flatten() {
+                    if let Some(actions) = provider["actions"].as_object_mut() {
+                        actions.remove("fetch_page");
+                    }
+                }
+                catalogue
             }
             "snapshot" => {
                 let topic = args

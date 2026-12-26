@@ -12,6 +12,35 @@ pub const MARKETS: [(&str, &str); 4] = [
     ("prediction-markets", "polymarket"),
     ("crypto", "base-dex"),
 ];
+// The original tech-index feed used QQQ. Omit that default from serialized
+// settings so existing mandate revisions and worker requests stay stable.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "UPPERCASE")]
+#[value(rename_all = "UPPER")]
+pub enum Benchmark {
+    #[default]
+    Qqq,
+    Spy,
+    Dia,
+    Iwm,
+}
+impl Benchmark {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Qqq => "QQQ",
+            Self::Spy => "SPY",
+            Self::Dia => "DIA",
+            Self::Iwm => "IWM",
+        }
+    }
+    pub fn parse(symbol: &str) -> Option<Self> {
+        <Self as clap::ValueEnum>::from_str(symbol, false).ok()
+    }
+}
+
 pub const EXTRAS: [&str; 9] = [
     "event-moves",
     "event-news",
@@ -102,6 +131,8 @@ pub struct Settings {
     pub rss: Vec<String>,
     #[serde(default)]
     pub extras: Vec<String>,
+    #[serde(default, skip_serializing_if = "Benchmark::is_default")]
+    pub benchmark: Benchmark,
     pub base_status: bool,
     pub interval: u64,
     pub news_interval: u64,
@@ -120,6 +151,8 @@ pub struct Plan {
     pub rss: Vec<String>,
     #[serde(default)]
     pub extras: Vec<String>,
+    #[serde(default, skip_serializing_if = "Benchmark::is_default")]
+    pub benchmark: Benchmark,
     pub pinned: Option<u64>,
     pub quotes_only: bool,
 }
@@ -188,6 +221,7 @@ impl Settings {
             topics: vec![],
             rss: vec![],
             extras: vec![],
+            benchmark: Benchmark::default(),
             base_status: true,
             interval: 60,
             news_interval: 60,
@@ -316,6 +350,11 @@ impl Settings {
             base: use_it("crypto"),
             base_status: use_it("crypto") && self.base_status && news,
             topics,
+            benchmark: if self.extras.iter().any(|e| e == "tech-index") {
+                self.benchmark
+            } else {
+                Benchmark::default()
+            },
             extras: self
                 .extras
                 .iter()
@@ -366,6 +405,10 @@ impl Plan {
         ensure!(
             check_symbols(&self.stocks) && check_symbols(&self.commodities),
             "Invalid ticker list"
+        );
+        ensure!(
+            self.benchmark.is_default() || self.extras.iter().any(|e| e == "tech-index"),
+            "Benchmark feed is disabled"
         );
         ensure!(
             self.base

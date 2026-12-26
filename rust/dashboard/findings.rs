@@ -399,7 +399,7 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
     {
         entry(
             "Model assumption",
-            "Each percentage point of movement (relative to QQQ when shown) contributes 15 bp before costs, capped at 120 bp. This rule ranks findings. It does not forecast returns."
+            "Each percentage point of movement (relative to the benchmark when shown) contributes 15 bp before costs, capped at 120 bp. This rule ranks findings. It does not forecast returns."
                 .into(),
         );
     }
@@ -444,7 +444,11 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
     );
     entry("Missing evidence", list(&a["evidence_gaps"]));
     if let Some(rel) = top["relative_change_pct"].as_f64() {
-        entry("Relative to QQQ", format!("{rel:+.3} percentage points"));
+        let index = top["benchmark"].as_str().unwrap_or("QQQ");
+        entry(
+            &format!("Relative to {}", esc(index)),
+            format!("{rel:+.3} percentage points"),
+        );
     }
     if reason != field(&c["analyst_summary"]) {
         entry("Analyst summary", field(&c["analyst_summary"]));

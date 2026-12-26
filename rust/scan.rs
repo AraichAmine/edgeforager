@@ -84,13 +84,17 @@ fn checks(p: &V, plan: &Plan, strategy: &str) -> Result<()> {
     }
     Ok(())
 }
-fn relative_trigger(q: &str) -> Option<f64> {
+fn relative_trigger(q: &str, benchmark: &str) -> Option<f64> {
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
-        r"(?i)\bor\s+diverge(?:s)?\s+(?:at least\s+)?([0-9]+(?:\.[0-9]+)?)\s*(?:pp|percentage points?)\s+(?:from|vs\.?)\s+QQQ\b"
+        r"(?i)\bor\s+diverge(?:s)?\s+(?:at least\s+)?([0-9]+(?:\.[0-9]+)?)\s*(?:pp|percentage points?)\s+(?:from|vs\.?)\s+([a-z]+)\b"
     ).unwrap()
     });
-    RE.captures(q)?[1]
+    let caps = RE.captures(q)?;
+    if !caps[2].eq_ignore_ascii_case(benchmark) {
+        return None;
+    }
+    caps[1]
         .parse::<f64>()
         .ok()
         .filter(|v| v.is_finite() && *v > 0.)
@@ -98,10 +102,21 @@ fn relative_trigger(q: &str) -> Option<f64> {
 #[test]
 fn divergence_must_be_an_explicit_alternative() {
     assert_eq!(
-        relative_trigger("A stock moves 2% or diverges at least 2.25 pp from QQQ"),
+        relative_trigger(
+            "A stock moves 2% or diverges at least 2.25 pp from QQQ",
+            "QQQ"
+        ),
         Some(2.25)
     );
-    assert_eq!(relative_trigger("CRWV or ORCL must diverge from QQQ"), None);
+    assert_eq!(
+        relative_trigger("CRWV or ORCL must diverge from QQQ", "QQQ"),
+        None
+    );
+    assert_eq!(relative_trigger("or diverges 2 pp from QQQ", "SPY"), None);
+    assert_eq!(
+        relative_trigger("or diverges 2 pp from SPY", "SPY"),
+        Some(2.)
+    );
 }
 // Track analyst startup as well as the turn itself. Verification suites
 // use synthetic profiles and do not represent a user's running scan.
@@ -203,7 +218,8 @@ pub fn examine(
     // Allow divergence only when the question explicitly asks for it.
     if bundle["asset_class"] == "stocks"
         && private["portfolio"].is_object()
-        && let Some(min) = relative_trigger(q)
+        && let Some(benchmark) = bundle["supplement"]["tech-index"]["data"]["symbol"].as_str()
+        && let Some(min) = relative_trigger(q, benchmark)
     {
         private["portfolio"]["relative_trigger_pp"] = json!(min);
     }

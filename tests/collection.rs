@@ -253,3 +253,41 @@ fn evidence_planning_and_previews_need_no_private_profile() {
         assert!(!h.exists());
     }
 }
+
+#[test]
+fn stock_benchmarks_are_bounded_and_legacy_plans_stay_stable() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = dir.path();
+    ok(
+        h,
+        &[
+            "collection",
+            "--markets",
+            "stocks",
+            "--stocks",
+            "AMD",
+            "--extras",
+            "tech-index",
+        ],
+    );
+    let legacy = preview(h);
+    assert!(legacy.get("benchmark").is_none());
+    for symbol in ["SPY", "IWM", "DIA"] {
+        ok(h, &["collection", "--benchmark", symbol]);
+        let plan = preview(h);
+        assert_eq!(plan["benchmark"], symbol);
+        assert_eq!(plan["stocks"], json!(["AMD"]));
+        assert_eq!(plan["extras"], json!(["tech-index"]));
+    }
+    assert!(
+        !cmd(h, &["collection", "--benchmark", "unapproved"])
+            .status
+            .success()
+    );
+    ok(h, &["collection", "--extras", ""]);
+    let disabled = preview(h);
+    assert!(disabled.get("benchmark").is_none());
+    assert_eq!(disabled["extras"], json!([]));
+    ok(h, &["collection", "--benchmark", "qqq"]);
+    assert_eq!(preview(h), legacy);
+}

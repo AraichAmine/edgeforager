@@ -44,7 +44,7 @@ For less familiar symbols, write `ticker XYZ`, `$XYZ` or a futures code like `KC
 | Extra | Public observations | Limits |
 |---|---|---|
 | `downloads` | [Hugging Face download counts](https://huggingface.co/docs/hub/main/en/models-download-stats) for the eight most downloaded text-generation models at capture time | The rolling 30-day totals are a proxy. Never add overlapping windows, assume identical cohorts, or infer distinct users, paid tokens or cloud revenue. |
-| `tech-index` | QQQ session return from Yahoo Finance, separately from stock targets | Report stock minus benchmark in percentage points only for USD quotes on the same UTC date within five minutes. Relative price moves alone cannot establish a news effect. |
+| `tech-index` | ETF session return from Yahoo Finance, separate from stock targets. Choose QQQ (default), SPY, DIA or IWM | Report stock minus benchmark in percentage points only for USD quotes on the same UTC date within five minutes. Relative price moves alone cannot establish a news effect. |
 | `macro` | Treasury 10-year nominal and real rates, Yahoo DX-Y.NYB | Current-year Treasury history, latest five readings. A date alone gives no intraday publication time. |
 | `releases` | BLS CPI-U and seasonally adjusted nonfarm payroll levels | Up to 13 months by series. Retains receipt time, skips missing months and caches attempts for three hours per profile to respect [API limits](https://www.bls.gov/developers/api_FAQs.htm). No vintage or consensus-surprise data. |
 | `books` | Polymarket bids and asks for both tokens and recent trades | First eight markets, up to ten levels per side and ten trades per market. Overlapping windows can repeat trades. No wallet fields. |
@@ -60,6 +60,7 @@ In **Settings → Data feeds**, select the markets, enter public symbols and top
 | Control | Available choices |
 |---|---|
 | Stocks and ETFs | Up to 32 distinct uppercase Yahoo Finance symbols |
+| Market benchmark | Choose one comparison ETF. For example, `./edgeforager collection --markets stocks --stocks AMD --benchmark SPY` enables the benchmark feed. Existing `tech-index` plans keep QQQ unless changed. |
 | Commodity futures | Up to 32 symbols such as `CL=F`, `GC=F` and `HG=F` |
 | Prediction markets | Up to 30 numeric Polymarket event IDs, or leave blank for active events. Set the result limit from 1 to 30. |
 | Crypto | WETH/USDC on Base, both public sizes across Uniswap and PancakeSwap. Network status is optional. |
@@ -164,7 +165,7 @@ On a fresh profile, Linux `setup` offers an enabled Polymarket and Kalshi mandat
 
 Answer **no** or pass `--no-starter` to skip the example. Unattended setup includes it unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Settings → Private instructions**, select the watch to rename, edit, pause or delete it. Change its interval and news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
 
-To add it manually, open **Settings → Data feeds** for a dedicated mandate. Select only **Prediction markets** and **Polymarket and Kalshi**. Leave event IDs empty and turn off Hacker News and other feeds. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
+To add it manually, open **Settings → Data feeds** for a dedicated mandate. Open **Prediction markets → Price alerts** and confirm that this preset will replace the other feeds and event IDs when saved. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
 
 To preview the same configuration for the default mandate without saving or contacting a provider, run the following command.
 
@@ -222,13 +223,13 @@ On DGX Spark the watcher checks cooling headroom before each local decision mode
 
 ### Reading recorded comparisons
 
-Findings and decision reports use retained snapshots. They show up to eight stock or futures moves from the reference close and the dates on the recorded Treasury figures. A requested tech benchmark comparison requires USD returns on the same UTC day, at most five minutes apart. Yield and monthly data freshness is evaluated at capture time.
+Findings and decision reports use retained snapshots. They show up to eight stock or futures moves from the reference close and the dates on the recorded Treasury figures. A requested ETF benchmark comparison requires USD returns on the same UTC day, at most five minutes apart. Yield and monthly data freshness is evaluated at capture time.
 
 For mixed feeds the dashboard also shows up to four two-sided Yes book midpoints in the 2%–98% range. Each change in percentage points compares two observed endpoints. It says nothing about trading between those observations. The comparison uses the preceding live decision for the same strategy and mandate revision, completed before the current capture. Contract, outcome and rule identifiers must agree, and both books must be available and at most an hour old at their own captures. When a retained snapshot is unavailable, the dashboard omits the comparison or reports a missing baseline. The display does not rescore old decisions.
 
 For mixed futures and event feeds, contract volume alone cannot qualify a future. Delayed metal prices need a spot observation within 60 seconds of their timestamp. An interval longer than the feed delay can leave gaps. Check the reported time difference before interpreting the comparison.
 
-An explicit alternative such as “or diverges at least 1.5 pp from QQQ” can qualify a stock using aligned quotes. The private minimum still applies. For CoreWeave and Oracle mandates asking for same-session news corroboration, a review requires a screened headline from the issuer or naming the issuer or ticker on the quote's UTC date, no later than the quote. This conservative check does not establish causation. A prior-day disclosure or an industry story without the issuer can still provide background.
+An explicit alternative such as “or diverges at least 1.5 pp from QQQ” can qualify a stock using aligned quotes when the named ETF matches the selected benchmark. The private minimum still applies. For CoreWeave and Oracle mandates asking for same-session news corroboration, a review requires a screened headline from the issuer or naming the issuer or ticker on the quote's UTC date, no later than the quote. This conservative check does not establish causation. A prior-day disclosure or an industry story without the issuer can still provide background.
 
 Named live scans recall outcomes from the same mandate revision. Stock and futures paper results start at the first matching fresh quote observed after the delivery check, within one hour. The subsequent quote must fall from the requested horizon through five minutes later. Missing or late observations stay unscored. The result records elapsed time. Prices are observations, not fills. Existing settlements are retained.
 
@@ -288,7 +289,7 @@ The scheduled local watcher checks memory and temperature before starting work. 
 
 Yahoo Finance can leave the latest daily close blank overnight, including for the QQQ benchmark. When the regular-session quote matches that daily bar, EdgeForager uses its price and original timestamp. The previous close comes from the session metadata or the immediately preceding bar. A missing reference still blocks the comparison.
 
-Scheduled checks with missing, invalid or more than one-hour-old stock, futures or required QQQ prices record insufficient evidence without creating a scored card. The dashboard separates these checks from the last decision with fresh prices. For stock-only mandates, stale closes outside 15:00–20:00 UTC on weekdays, or on weekends, are treated as waiting for the market. This conservative notification window does not account for exchange holidays. Missing quotes and collection failures remain visible. The ledger preserves the failure category and resource measurements when available.
+Scheduled checks with missing, invalid or more than one-hour-old stock, futures or required benchmark prices record insufficient evidence without creating a scored card. The dashboard separates these checks from the last decision with fresh prices. For stock-only mandates, stale closes outside 15:00–20:00 UTC on weekdays, or on weekends, are treated as waiting for the market. This conservative notification window does not account for exchange holidays. Missing quotes and collection failures remain visible. The ledger preserves the failure category and resource measurements when available.
 
 ## Integration tests
 

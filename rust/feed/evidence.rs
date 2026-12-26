@@ -5,7 +5,7 @@ use std::time::Instant;
 
 enum Source<'a> {
     Downloads,
-    TechIndex,
+    Benchmark(&'static str),
     Bls(&'static str),
     Yield(bool),
     Dollar,
@@ -20,7 +20,7 @@ impl Source<'_> {
     fn request(&self) -> Result<(&'static str, String, Option<String>)> {
         let (host, path) = match self {
             Self::Downloads => ("huggingface.co","/api/models?pipeline_tag=text-generation&sort=downloads&direction=-1&limit=8&expand=downloads".into()),
-            Self::TechIndex => ("query1.finance.yahoo.com","/v8/finance/chart/QQQ?range=5d&interval=1d".into()),
+            Self::Benchmark(symbol) => ("query1.finance.yahoo.com",format!("/v8/finance/chart/{symbol}?range=5d&interval=1d")),
             Self::Bls(id) => ("api.bls.gov", format!("/publicAPI/v1/timeseries/data/{id}")),
             Self::Yield(real) => {
                 let kind = if *real { "real_" } else { "" };
@@ -78,7 +78,7 @@ impl Source<'_> {
     fn key(&self) -> String {
         match self {
             Self::Downloads => "downloads",
-            Self::TechIndex => "tech-index",
+            Self::Benchmark(_) => "tech-index",
             Self::Bls("CUUR0000SA0") => "cpi",
             Self::Bls(_) => "jobs",
             Self::Yield(true) => "real_yield",
@@ -105,7 +105,7 @@ impl Source<'_> {
         let v: V = serde_json::from_slice(bytes)?;
         match self {
             Self::Yield(_) => unreachable!(),
-            Self::TechIndex => price("stocks", "QQQ", &v),
+            Self::Benchmark(symbol) => price("stocks", symbol, &v),
             Self::Downloads => {
                 let mut counts = std::collections::BTreeMap::new();
                 for item in v
@@ -424,7 +424,7 @@ pub(super) fn collect(
     for extra in &p.extras {
         match extra.as_str() {
             "downloads" => jobs.push(Source::Downloads),
-            "tech-index" => jobs.push(Source::TechIndex),
+            "tech-index" => jobs.push(Source::Benchmark(p.benchmark.symbol())),
             "releases" => jobs.extend([Source::Bls("CUUR0000SA0"), Source::Bls("CES0000000001")]),
             "macro" => jobs.extend([Source::Yield(true), Source::Yield(false), Source::Dollar]),
             "books" => {
@@ -481,6 +481,18 @@ pub(super) fn execution(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selected_benchmark_controls_the_request_and_response_check() -> Result<()> {
+        let source = Source::Benchmark("SPY");
+        let (host, path, body) = source.request()?;
+        assert_eq!(host, "query1.finance.yahoo.com");
+        assert_eq!(path, "/v8/finance/chart/SPY?range=5d&interval=1d");
+        assert!(body.is_none());
+        let chart = br#"{"chart":{"result":[{"meta":{"symbol":"SPY","regularMarketPrice":110,"regularMarketTime":86400,"previousClose":100}}]}}"#;
+        assert_eq!(source.parse(chart)?["change_pct"], json!(10.));
+        assert!(Source::Benchmark("QQQ").parse(chart).is_err());
+        Ok(())
+    }
     #[test]
     fn downloads_are_bounded_public_counts() -> Result<()> {
         let d = Source::Downloads

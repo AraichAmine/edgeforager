@@ -346,6 +346,7 @@ function showTab(name) {
   const previousPage = document.body.dataset.page;
   document.body.dataset.page = name;
   $("mandate-panel").hidden = !["private", "collection"].includes(name);
+  togglePicker(false);
   // Keep old bookmarks working without adding a fourth navigation tab.
   if (page === "validation") {
     history.replaceState(null, "", "#/findings");
@@ -409,6 +410,7 @@ function marketNames(m) {
   }
   if (s.markets.includes("crypto")) labels.push("Base WETH/USDC");
   if (s.markets.includes("stocks")) labels.push(...s.stocks);
+  if (s.extras?.includes("tech-index")) labels.push((s.benchmark || "QQQ") + " benchmark");
   return labels.join(" · ");
 }
 function renderAlertMandates() {
@@ -449,9 +451,26 @@ function renderAlertMandates() {
     list.append(line);
   }
 }
+function togglePicker(open) {
+  $("mandate-options").hidden = !open;
+  $("mandate-picker").setAttribute("aria-expanded", String(open));
+  if (open) {
+    if (!$("mandate-search").hidden) $("mandate-search").focus();
+    $("mandate-list").querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
+  }
+}
+$("mandate-picker").onclick = () => togglePicker($("mandate-options").hidden);
+$("mandate-panel").onkeydown = (e) => {
+  if (e.key === "Escape") {
+    togglePicker(false);
+    $("mandate-picker").focus();
+  }
+};
 $("mandate-search").oninput = () => drawMandates();
 function drawMandates() {
   const list = $("mandate-list");
+  // Keep keyboard focus in the open picker during periodic status refreshes.
+  const focusId = list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   list.replaceChildren();
   const search = $("mandate-search");
   search.hidden = roster.length <= 6;
@@ -466,6 +485,7 @@ function drawMandates() {
       name = document.createElement("strong"), status = document.createElement("span"),
       detail = document.createElement("small");
     button.type = "button";
+    button.dataset.id = m.id;
     button.setAttribute("aria-pressed", String(selected?.id === m.id));
     line.className = "mandate-info";
     name.textContent = m.name;
@@ -475,19 +495,22 @@ function drawMandates() {
     line.append(name, detail);
     button.append(line, status);
     button.onclick = () => {
-      if (savingMandate || m.id === selected?.id) return;
+      if (savingMandate) return;
+      if (m.id === selected?.id) return togglePicker(false);
       if (draftChanged() && !confirm("Discard unsaved changes and switch mandates?")) return;
       chooseMandate(m);
+      $("mandate-picker").focus();
     };
     list.append(button);
+    if (focusId === m.id) button.focus({preventScroll:true});
   }
   $("mandate-new").disabled = !hasProfile;
   $("mandate-toggle").disabled = !hasProfile;
   $("mandate-toggle").textContent = selected?.enabled ? "Pause mandate" : "Enable mandate";
   $("mandate-delete").hidden = selected?.id === "default";
-  $("mandate-scope").textContent = selected?.enabled ?
-    "Editing " + selected.name + "." :
-    selected.name + " is paused. Check the public feeds before enabling.";
+  $("mandate-name").textContent = selected.name;
+  $("mandate-state").textContent = selected.enabled ? "Enabled" : "Paused";
+  $("mandate-state").className = "tag " + (selected.enabled ? "good" : "neutral");
   renderAlertMandates();
 }
 function chooseMandate(m) {
@@ -508,12 +531,7 @@ function chooseMandate(m) {
     "Scan and news intervals apply to this mandate. History retention applies to every mandate.";
   fill(m.settings);
   drawMandates();
-  const active = $("mandate-list").querySelector('[aria-pressed="true"]');
-  const list = $("mandate-list");
-  if (active && !$("mandate-panel").hidden &&
-      (active.offsetTop < list.scrollTop || active.offsetTop + active.offsetHeight > list.scrollTop + list.clientHeight)) {
-    list.scrollTop = active.offsetTop;
-  }
+  togglePicker(false);
   planEvidence();
 }
 async function changeMandate(action, fields = {}) {
@@ -582,13 +600,96 @@ $("mandate-delete").onclick = async () => {
   catch (err) { message(err.message, true); }
 };
 
+const catalog = $("catalog");
+const groups = [...catalog.querySelectorAll(".feed-group")];
+const preset = form.querySelector('[value="event-moves"]');
+const market = value => form.querySelector('[name="markets"][value="' + value + '"]');
+const extra = value => form.querySelector('[name="extras"][value="' + value + '"]');
+const selectedOnly = $("feed-selected");
+const searchFeeds = $("feed-search");
+for (const group of groups) {
+  const title = group.querySelector("summary");
+  group.dataset.category = title.textContent;
+  title.append(document.createElement("small"));
+}
+function filterFeeds() {
+  const term = searchFeeds.value.trim().toLowerCase();
+  const only = selectedOnly.getAttribute("aria-pressed") === "true";
+  let total = 0, visible = 0;
+  for (const group of groups) {
+    let count = 0, matches = 0;
+    for (const feed of group.querySelectorAll(".feed")) {
+      const box = feed.querySelector('input[type="checkbox"]');
+      const on = box.checked && !box.disabled;
+      if (on) count++;
+      const symbols = [...feed.querySelectorAll("input:not([type=checkbox])")].map(el => el.value);
+      const text = [group.dataset.category, feed.textContent, ...symbols].join(" ").toLowerCase();
+      feed.hidden = (only && !on) || !text.includes(term);
+      if (!feed.hidden) matches++;
+    }
+    group.querySelector("summary small").textContent = count ? count + " selected" : "";
+    group.hidden = !matches;
+    if (term || only) {
+      if (!group.hasAttribute("data-expanded")) group.dataset.expanded = String(group.open);
+      group.open = Boolean(matches);
+    } else if (group.hasAttribute("data-expanded")) {
+      group.open = group.dataset.expanded === "true";
+      delete group.dataset.expanded;
+    }
+    visible += matches;
+    total += count;
+  }
+  selectedOnly.textContent = "Selected (" + total + ")";
+  $("feed-empty").hidden = visible > 0;
+}
+function clearFilters() {
+  searchFeeds.value = "";
+  selectedOnly.setAttribute("aria-pressed", "false");
+  filterFeeds();
+}
+searchFeeds.oninput = filterFeeds;
+searchFeeds.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
+selectedOnly.onclick = () => {
+  selectedOnly.setAttribute("aria-pressed", String(selectedOnly.getAttribute("aria-pressed") !== "true"));
+  filterFeeds();
+};
+$("clear-filters").onclick = clearFilters;
+$("leave-preset").onclick = () => {
+  preset.checked = false;
+  clearFilters();
+  preset.dispatchEvent(new Event("input", {bubbles:true}));
+  preset.closest(".feed-group").open = true;
+  preset.focus();
+};
+function syncFeedControls() {
+  // Keep the standard draft in the controls so leaving the preset before saving restores it.
+  for (const box of catalog.querySelectorAll('.feed:not(#moves-feed) input[type="checkbox"]')) {
+    box.disabled = preset.checked;
+  }
+  const manualEvents = market("prediction-markets").checked && !preset.checked;
+  form.elements.event_ids.disabled = form.elements.event_limit.disabled = !manualEvents;
+  extra("books").disabled = !manualEvents;
+  extra("execution").disabled = preset.checked || !market("crypto").checked;
+  const metals = market("commodities").checked &&
+    form.elements.commodities.value.toUpperCase().split(",").some(s => ["GC=F","SI=F"].includes(s.trim()));
+  extra("reference").disabled = preset.checked || !(market("crypto").checked || metals);
+  $("preset-notice").hidden = !preset.checked;
+  $("eventNewsOption").hidden = !preset.checked;
+}
 function current() {
   const data = new FormData(form),
     result = {};
   for (const [key, before] of Object.entries(original)) {
+    if (key === "benchmark") continue;
     const raw = data.get(key);
     if (["markets", "rss", "extras"].includes(key)) {
       const selected = data.getAll(key);
+      // Preserve saved dormant extras on unrelated edits, in their original order.
+      if (key === "extras" && !preset.checked) {
+        for (const id of before) {
+          if (extra(id).disabled && extra(id).checked) selected.push(id);
+        }
+      }
       result[key] = before.filter((x) => selected.includes(x)).concat(selected.filter((x) => !before.includes(x)));
     }
     else if (Array.isArray(before))
@@ -600,6 +701,12 @@ function current() {
     else result[key] = Number(raw);
   }
   for (const k of ["stocks", "commodities"]) result[k] = result[k].map((s) => s.toUpperCase());
+  if (preset.checked) {
+    result.markets = ["prediction-markets"];
+    result.base_status = original.base_status;
+  }
+  const benchmark = result.extras.includes("tech-index") ? data.get("benchmark") : original.benchmark;
+  if (benchmark && benchmark !== "QQQ") result.benchmark = benchmark;
   // A hidden field cannot receive a validation prompt. Retain its last saved value
   // when switching off a market with a partially edited field.
   if (!result.markets.includes("prediction-markets"))
@@ -616,15 +723,18 @@ function current() {
 }
 function preview() {
   if (!original) return;
+  syncFeedControls();
   const settings = current(),
     version = ++previewVersion;
   document
     .querySelectorAll("[data-for]")
     .forEach((el) => (el.hidden = !settings.markets.includes(el.dataset.for)));
-  form.elements.event_ids.disabled = form.elements.event_limit.disabled = !settings.markets.includes("prediction-markets") || settings.extras.includes("event-moves");
-  $("eventNewsOption").hidden = !settings.extras.includes("event-moves");
+  $("manual-events").hidden = form.elements.event_limit.disabled;
+  $("benchmark-option").hidden = !settings.extras.includes("tech-index");
+  filterFeeds();
   $("topics").hidden = !settings.hacker_news;
-  $("dirty").textContent = JSON.stringify(original) === JSON.stringify(settings) ? "" : "Unsaved changes";
+  $("dirty").textContent = Object.keys({...original, ...settings}).some(k =>
+    JSON.stringify(original[k]) !== JSON.stringify(settings[k])) ? "Unsaved changes" : "";
   const out = $("preview");
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
@@ -654,7 +764,8 @@ function preview() {
         if (!p.stocks.length && !p.commodities.length && !p.event_limit)
           row(out, "Live checks", "Both sizes for up to 5 minutes after a scan", "div");
       }
-      if (p.extras?.length) row(out, "Additional measurements", p.extras.map((s) => feedLabels[s]).join(", "), "div");
+      if (p.extras?.length) row(out, preset.checked ? "Price alerts" : "Additional data",
+        p.extras.map(s => feedName(s, p.benchmark)).join(" · "), "div");
       if (settings.interval === 1200 && p.extras?.includes("reference") && p.commodities.some(s => ["GC=F","SI=F"].includes(s)))
         row(out, "Metals timer", "When installed, one extra spot quote per selected metal midway between scans.", "div");
       if (p.topics.length) row(out, "Hacker News", p.topics.join(", "), "div");
@@ -672,16 +783,23 @@ function preview() {
 }
 function fill(s) {
   original = s;
+  form.elements.benchmark.value = s.benchmark || "QQQ";
   for (const el of form.elements) {
     const val = s[el.name];
     if (val === undefined) continue;
     if (el.type === "checkbox") el.checked = Array.isArray(val) ? val.includes(el.value) : val;
     else el.value = Array.isArray(val) ? val.join(", ") : val;
   }
+  syncFeedControls();
+  clearFilters();
+  for (const group of groups) group.open = Boolean(group.querySelector("input:checked:enabled"));
   preview();
 }
+function feedName(id, benchmark) {
+  return id === "tech-index" ? (benchmark || "QQQ") + " benchmark" : feedLabels[id];
+}
 const feedLabels = {
-  "tech-index": "QQQ benchmark", downloads: "Hugging Face model downloads",
+  downloads: "Hugging Face model downloads",
   "openai": "OpenAI news",
   anthropic: "Anthropic newsroom",
   "google-ai": "Google AI news",
@@ -692,7 +810,7 @@ const feedLabels = {
   fed: "Federal Reserve", markets: "CNBC", jobs: "BLS jobs", cpi: "BLS CPI", hn: "Hacker News",
   releases: "BLS monthly data", macro: "Treasury yields and dollar index",
   "event-news": "Google News · fixed topics on every catalogue scan",
-  "event-moves": "Polymarket and Kalshi · Politics, AI and macro · YES moves over 15% · Both prices from 10¢ to under 90¢ · $100 at each best ask",
+  "event-moves": "Polymarket & Kalshi · Price alerts",
   reference: "Independent spot quotes", books: "Event books and trades", execution: "Base quotes and receipts",
 };
 let evidenceTimer, evidenceVersion = 0, lastDraft, savedQuestion;
@@ -716,7 +834,7 @@ function planEvidence(retry = false) {
       if (n.events) targets.push(n.extras.includes("event-moves") ? "Polymarket and Kalshi" : "Polymarket " + n.event_ids.join(", "));
       if (n.base) targets.push("Base WETH/USDC");
       row(out, "Targets", targets.join(" · ") || "Check the selected markets", "div");
-      const feeds = [...n.extras, ...n.rss].map((s) => feedLabels[s]);
+      const feeds = [...n.extras, ...n.rss].map(s => feedName(s, n.benchmark));
       if (feeds.length) row(out, "Sources", feeds.join(" · "), "div");
       if (n.missing.length) row(out, "Still needed", n.missing.join(" "), "div");
       if (n.checks.length) row(out, "Checks", n.checks.join(" "), "div");
@@ -749,7 +867,23 @@ function planEvidence(retry = false) {
   }, 300);
 }
 privateForm.elements.mandate.addEventListener("input", planEvidence);
-form.oninput = () => { preview(); planEvidence(); };
+form.oninput = (e) => {
+  if (e.target === searchFeeds) return;
+  if (e.target === preset && preset.checked) {
+    if (!confirm("Use price alerts only? Saving will replace the other feeds and manual event IDs for this mandate.")) {
+      preset.checked = false;
+      return;
+    }
+    clearFilters();
+  }
+  preview();
+  planEvidence();
+};
+// Reveal an invalid control even if the user has filtered or collapsed its group.
+catalog.addEventListener("invalid", (e) => {
+  clearFilters();
+  e.target.closest(".feed-group").open = true;
+}, true);
 form.onreset = (e) => {
   e.preventDefault();
   fill(original);

@@ -292,7 +292,7 @@ pub(crate) fn relative_move(row: &V, tech: &V) -> Option<f64> {
     let t = row["observed_ts"].as_i64()?;
     let u = tech["observed_ts"].as_i64()?;
     if row["asset_class"] != "stocks"
-        || tech["symbol"] != "QQQ"
+        || crate::plan::Benchmark::parse(tech["symbol"].as_str()?).is_none()
         || row["currency"] != "USD"
         || tech["currency"] != "USD"
         || t <= 0
@@ -630,6 +630,7 @@ fn general_alpha(bundle: &V, fit: &V, p: &V, r: &V, oms: &V, cat: &V) -> Result<
         }
         if let Some(rel) = relative_change {
             item["relative_change_pct"] = json!(rel);
+            item["benchmark"] = tech["symbol"].clone();
         }
         candidates.push(item);
     }
@@ -851,6 +852,11 @@ mod tests {
         }
         assert_eq!(sm["direction"], "MOMENTUM_LONG");
         assert_eq!(sm["gross_edge_bps"], 22.5);
+        let mut other = sb;
+        other["supplement"]["tech-index"]["data"]["symbol"] = json!("DIA");
+        let score = alpha(&other, &sf, &p, &json!({"style":"balanced"}), &V::Null).unwrap();
+        assert_eq!(score["ranked_universe"][0]["benchmark"], "DIA");
+        assert_eq!(score["gross_edge_bps"], 22.5);
     }
 
     #[test]

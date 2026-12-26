@@ -32,7 +32,7 @@ pub(crate) fn gap(p: &Plan, b: &V, clock: i64) -> Option<V> {
         );
     }
     if !p.stocks.is_empty() && p.extras.iter().any(|s| s == "tech-index") {
-        inspect("QQQ", &b["supplement"]["tech-index"]["data"]);
+        inspect(p.benchmark.symbol(), &b["supplement"]["tech-index"]["data"]);
     }
     if missing.is_empty() && stale.is_empty() {
         return None;
@@ -62,6 +62,11 @@ fn old_close_missing_targets_and_benchmark_are_not_new_rejections() {
     assert_eq!(gap(&p, &b, 4001).unwrap()["stale"], json!(["CRWV"]));
     b["supplement"]["tech-index"]["data"]["observed_ts"] = json!(5000);
     assert_eq!(gap(&p, &b, 4001).unwrap()["missing"], json!(["QQQ"]));
+    p.benchmark = crate::plan::Benchmark::Spy;
+    assert_eq!(gap(&p, &b, 4000).unwrap()["missing"], json!(["SPY"]));
+    b["supplement"]["tech-index"]["data"]["symbol"] = json!("SPY");
+    b["supplement"]["tech-index"]["data"]["observed_ts"] = json!(4000);
+    assert!(gap(&p, &b, 4000).is_none());
     p.stocks.clear();
     p.commodities = vec!["SI=F".into()];
     assert_eq!(gap(&p, &b, 4001).unwrap()["missing"], json!(["SI=F"]));

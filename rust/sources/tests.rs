@@ -644,6 +644,13 @@ fn mcp_protocol_and_loopback_http_security() -> Result<()> {
     .unwrap();
     assert_eq!(topics["result"]["isError"], json!(false));
 
+    let providers = mcp::dispatch(
+        http.clone(),dir.path(),
+        &json!({"id":2,"method":"tools/call","params":{"name":"edgeforager_list_providers","arguments":{"provider":"web"}}})
+    ).unwrap();
+    assert_eq!(providers["result"]["isError"], false);
+    assert!(!providers.to_string().contains("fetch_page"));
+
     let blocked = mcp::dispatch(
         http.clone(),
         dir.path(),
@@ -744,6 +751,14 @@ fn settings_preserves_order_presets_and_validation() -> Result<()> {
     let tok = "tok123";
     let page = settings(dir.path(), tok, None)?;
     assert!(page.contains("34 of 34 sources saved"));
+    for (tool, _) in mcp::tools() {
+        assert!(page.contains(&format!("edgeforager_{tool}")));
+    }
+    for (topic, _) in research::TOPICS {
+        assert!(page.contains(&format!("<code>{topic}</code>")));
+    }
+    assert!(page.contains("fred_signal(") && !page.contains("fetch_page"));
+    assert!(!page.contains("Requires yahoo"));
     let pred_pos = page
         .find("Prediction markets and research")
         .expect("prediction group");
@@ -770,6 +785,7 @@ fn settings_preserves_order_presets_and_validation() -> Result<()> {
         Some(format!("token={tok}&revision={r1}&preset=none").as_bytes()),
     )?;
     assert!(after_none.contains("0 of 34 sources saved"));
+    assert!(after_none.contains("Requires yahoo"));
     assert!(after_none.contains("Saved on this computer."));
 
     assert!(
