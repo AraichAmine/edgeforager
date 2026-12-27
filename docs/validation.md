@@ -20,7 +20,9 @@ A model can misinterpret a claim or share the analyst’s biases. Check the reas
 
 For local live research, the host recognizes direct `agent-worker tools warehouse` calls. It parses the arguments and repeats the read-only lookup on the original point-in-time slice before disposing of B’s inputs. It never runs a shell command from the analyst or queries the current database as a fallback. C receives the cutoff and the results as historical evidence. The saved tool trace records the operation and hashes, excluding the search terms and raw results.
 
-The host replays up to three direct calls per scan, each up to 1,024 bytes. Keep queries small, for example `series --instrument yahoo-equities:NVDA --limit 20`. A recognized query that cannot be replayed, a warehouse section over 8,000 bytes, or an explicit missing-data action prevents an otherwise supported review. The planner can ask an open question about history before it knows which records exist. This check covers direct warehouse queries, not arbitrary shell scripts or every possible use of past data.
+The host replays up to three direct calls per scan, each up to 1,024 bytes. Keep queries small, for example `series --instrument equities-public:NVDA --limit 10`. A recognized query that cannot be replayed, a warehouse section over 8,000 bytes, or an explicit missing-data action prevents an otherwise supported review. The planner can ask an open question about history before it knows which records exist. This check covers direct warehouse queries, not arbitrary shell scripts or every possible use of past data.
+
+For Base, `series --instrument base-dex:WETH-USDC --limit 5` shows the midpoint, block and quoted net USDC after modeled gas for each size and route. Older observations with an empty midpoint can recover the price from the saved calculation without changing the original record. These are historical quotes, not fills.
 
 ## Automatic mandate checks
 

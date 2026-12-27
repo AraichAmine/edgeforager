@@ -164,7 +164,7 @@ pub(crate) fn ingest_bundle(db: &mut Connection, bundle: &V) -> Result<V> {
         && let Some(block_ts) = raw.get("t").and_then(V::as_i64).filter(|&t| t > 0)
     {
         let event_ts = block_ts.min(seen_ts);
-        let instrument_id = "base-dex:WETH-USDC";
+        let instrument_id = super::BASE_PAIR;
         upsert_instrument(
             &tx,
             instrument_id,
@@ -174,9 +174,7 @@ pub(crate) fn ingest_bundle(db: &mut Connection, bundle: &V) -> Result<V> {
             &json!({"pools": ["U1", "U5", "P1", "P5"]}),
             seen_ts,
         )?;
-        let mid = bundle["deterministic_calc"]["spot_mid_usdc"]
-            .as_f64()
-            .filter(|v| v.is_finite());
+        let mid = super::base_mid(&bundle["deterministic_calc"]);
         tx.execute(
             "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
              VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, ?6)",

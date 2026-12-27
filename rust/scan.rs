@@ -531,7 +531,7 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
         "No instruments returned"
     } else if msg.contains("context window exceeded") {
         "Model context exceeded"
-    } else if msg == analyst::TEMPERATURE_LIMIT {
+    } else if err.root_cause().to_string() == analyst::TEMPERATURE_LIMIT {
         analyst::TEMPERATURE_LIMIT
     } else if msg.contains("timed out") {
         "Timeout"
@@ -581,7 +581,9 @@ fn watcher_checks_cooling_and_reports_thermal_stops() {
     sample["thermal_temperature_c"] = json!(70);
     assert!(!has_headroom(&sample));
     assert!(has_headroom(&json!({"dgx_spark":false})));
-    let row = json!({"error":analyst::TEMPERATURE_LIMIT});
+    let err = anyhow::anyhow!(analyst::TEMPERATURE_LIMIT)
+        .context("OpenShell C result verification failed");
+    let row = failure(1, &err, true);
     assert_eq!(attempt_status(&row, true), "Temperature limit reached");
     assert_eq!(attempt_status(&row, false), "Collection failed");
     assert_eq!(
