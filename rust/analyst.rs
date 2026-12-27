@@ -337,7 +337,7 @@ fn analyze_with(
         )?;
     }
     const WAREHOUSE_SLICE_DAYS: i64 = 180;
-    const WAREHOUSE_PROMPT: &str = "Query the read-only Point-in-Time local warehouse (last 180d, no network) with /sandbox/agent agent-worker tools warehouse SUBCOMMAND: coverage, series --instrument ID, depth --instrument ID --side buy|sell --size-usd N, search LITERAL, social-velocity --list-tag TAG --as-of UNIX, lead-lag --list-tag TAG --topic-tag TAG --instrument ID --since UNIX --before UNIX, compare --instruments ID1,ID2 [--long ID --short ID], or outcomes. Never treat warehouse history as a fresh price or cherry-pick lookback windows.";
+    const WAREHOUSE_PROMPT: &str = "Query the read-only Point-in-Time local warehouse (last 180d, no network) with /sandbox/agent agent-worker tools warehouse SUBCOMMAND: coverage, series --instrument ID, depth --instrument ID --side buy|sell --size-usd N, search LITERAL, social-velocity --list-tag TAG --as-of UNIX, lead-lag --list-tag TAG --topic-tag TAG --instrument ID --since UNIX --before UNIX, compare --instruments ID1,ID2 [--long ID --short ID], or outcomes. Never treat warehouse history as a fresh price or cherry-pick lookback windows. If required symbols, news, X feeds or history are missing from the warehouse, return INSUFFICIENT_EVIDENCE and put the exact host command or data feed the user needs to run (such as missing_data_action, e.g. edgeforager warehouse backfill-yahoo --symbols ... or edgeforager warehouse import ...) in next_check.";
     let mut history = "";
     let mut warehouse_hint = "";
     if manager.provider() == "edgeforager-local"

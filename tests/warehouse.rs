@@ -341,4 +341,25 @@ fn warehouse_documents_jsonl_and_cross_asset_compare_work_offline() {
     assert_eq!(cmp["spread"]["aligned_days"], 4);
     assert!(cmp["spread"]["spread_ret_pct"].as_f64().unwrap() > 19.0);
     assert!(cmp["spread"]["daily_return_correlation"].as_f64().unwrap() < -0.99);
+    assert!(cmp["missing_data_action"].is_null());
+
+    // Missing instrument produces an actionable host command hint
+    let missing = run_cli(
+        &home,
+        &[
+            "warehouse",
+            "--db",
+            db_str,
+            "query",
+            "compare",
+            "--instruments",
+            "yahoo-futures:ZS=F",
+        ],
+    );
+    assert!(
+        missing["missing_data_action"]
+            .as_str()
+            .unwrap()
+            .contains("edgeforager warehouse backfill-yahoo --symbols ZS=F")
+    );
 }

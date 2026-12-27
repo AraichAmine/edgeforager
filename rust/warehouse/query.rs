@@ -329,6 +329,14 @@ fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32
     })? {
         gaps.push(r?);
     }
+    let missing_action = if rows.is_empty() {
+        let sym = instrument.rsplit(':').next().unwrap_or(instrument);
+        Some(format!(
+            "No local history for {instrument}. Run on the host: edgeforager warehouse backfill-yahoo --symbols {sym} --range 6mo --interval 1d (or import CSV via edgeforager warehouse import <file.csv> --format observations-csv)."
+        ))
+    } else {
+        None
+    };
     Ok(json!({
         "instrument_id": instrument,
         "since": since,
@@ -336,6 +344,7 @@ fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32
         "count": rows.len(),
         "rows": rows,
         "coverage_gaps": gaps,
+        "missing_data_action": missing_action,
     }))
 }
 
@@ -754,9 +763,14 @@ fn compare(
 
     let mut per_inst = serde_json::Map::new();
     let mut loaded = std::collections::BTreeMap::new();
+    let mut missing_syms = Vec::new();
     for inst in &targets {
         let pts = load_series(db, inst, since, before)?;
         if pts.is_empty() {
+            let sym = inst.rsplit(':').next().unwrap_or(inst).to_owned();
+            if !missing_syms.contains(&sym) {
+                missing_syms.push(sym);
+            }
             per_inst.insert(inst.clone(), json!({"bars": 0}));
             continue;
         }
@@ -881,10 +895,21 @@ fn compare(
         V::Null
     };
 
+    let missing_action = if missing_syms.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "Missing local history for {}. Run on the host: edgeforager warehouse backfill-yahoo --symbols {} --range 6mo --interval 1d (or import via edgeforager warehouse import).",
+            missing_syms.join(", "),
+            missing_syms.join(",")
+        ))
+    };
+
     Ok(json!({
         "since": since,
         "before": before,
         "instruments": per_inst,
         "spread": spread,
+        "missing_data_action": missing_action,
     }))
 }
