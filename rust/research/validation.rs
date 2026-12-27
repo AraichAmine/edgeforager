@@ -1,5 +1,7 @@
 //! The private boundary between a proposal and a measured result.
 //! The test designer never receives the holdout or the research workspace.
+#[cfg(analyst_host)]
+pub(crate) mod mandate_checks;
 mod runs;
 mod score;
 use super::{
@@ -153,7 +155,13 @@ pub(crate) fn worker(job: &V) -> Result<V> {
     let mut out = json!({});
     #[cfg(analyst_host)]
     if let Some(d) = job.get("decision") {
-        out["checks"] = decisions::check(d, d, d["draft"].as_str().context("Missing draft")?, d);
+        let mut checks = decisions::check(d, d, d["draft"].as_str().context("Missing draft")?, d);
+        if let Some(frozen) = job.get("mandate_checks") {
+            let report = mandate_checks::evaluate(frozen)?;
+            decisions::apply_mandate(&mut checks, &report);
+            out["mandate_checks"] = report;
+        }
+        out["checks"] = checks;
     }
     if let Some(cases) = job.get("cases") {
         let start = job["from"].as_i64().context("Missing start")?;
@@ -220,18 +228,26 @@ fn validator_checks_eligibility_of_the_leading_instrument() {
 }
 
 #[cfg(analyst_host)]
-pub(crate) fn check_scan(input: &V, turn: &mut V) -> Result<()> {
+pub(crate) fn check_scan(
+    input: &V,
+    turn: &mut V,
+    verification: Option<mandate_checks::Prepared>,
+) -> Result<()> {
     let b = &input["bundle"];
     let fit = &input["fit"];
     let a = &input["alpha_metrics"];
     let draft = decisions::citation(turn["text"].as_str().unwrap_or_default());
     let mut job = json!({});
+    let mut preliminary = decisions::check(b, fit, &draft, a);
+    if let Some(plan) = &verification {
+        decisions::apply_mandate(&mut preliminary, &mandate_checks::evaluate(&plan.job)?);
+    }
     // A live Base recommendation must also survive historical validation.
     // The current observation is strictly outside the historical sample.
     if b["source_mode"] == "live-openshell-a"
         && b["asset_class"] == "crypto"
         && input["verification"] != true
-        && decisions::check(b, fit, &draft, a)["verdict"] == "REVIEW"
+        && preliminary["verdict"] == "REVIEW"
     {
         let end = b["raw_quotes"]["t"]
             .as_i64()
@@ -245,8 +261,13 @@ pub(crate) fn check_scan(input: &V, turn: &mut V) -> Result<()> {
         job = replay_job(&[case], end - 30 * DAY, end)?;
         job["current"] = b["raw_quotes"].clone();
     }
+    if let Some(plan) = verification {
+        job["mandate_checks"] = plan.job;
+        turn["verification_planner"] = plan.planner;
+    }
     job["decision"] = decision_input(b, fit, &draft, a);
     let verified = analyst::verify_in_c(&job)?;
+    turn["mandate_checks"] = verified["result"]["mandate_checks"].clone();
     turn["decision_checks"] = verified["result"]["checks"].clone();
     turn["validator_sandbox"] = verified["sandbox"].clone();
     if job["cases"].is_array() {

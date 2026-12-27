@@ -157,6 +157,22 @@ fn assess(bundle: &Value, fit: &Value, p: &Value, metrics: &Value) -> Value {
 pub fn check(bundle: &Value, fit: &Value, text: &str, metrics: &Value) -> Value {
     assess(bundle, fit, &parse(text), metrics)
 }
+// A second opinion may veto a review, never promote or repair a draft.
+pub(crate) fn apply_mandate(result: &mut Value, report: &Value) {
+    if result["verdict"] == "REVIEW" && report["status"] != "PASS" {
+        let (verdict, message) = if report["status"] == "FAIL" {
+            ("REJECT", "A measured mandate condition failed.")
+        } else {
+            (
+                "INSUFFICIENT_EVIDENCE",
+                "The independent verifier could not establish all required conditions.",
+            )
+        };
+        result["verdict"] = json!(verdict);
+        result["flags"].as_array_mut().unwrap().push(json!(message));
+    }
+}
+
 pub fn limits(bundle: &Value, fit: &Value, metrics: &Value) -> Value {
     let p = json!({"snapshot_id":bundle["snapshot_id"],"block":bundle["block"],"verdict":"REVIEW"});
     let result = assess(bundle, fit, &p, metrics);
@@ -214,6 +230,17 @@ fn build_card(input: &Value, turn: &Value, strategy: &str) -> Result<Value> {
     let text = strval(&turn["text"]);
     let parsed = parse(text);
     let mut result = assess(bundle, fit, &parsed, metrics);
+    let question = strval(&input["profile"]["research_mandate"]).trim();
+    if production(strategy) && !crate::evidence::generic(question) {
+        ensure!(
+            turn["mandate_checks"]["results"]
+                .as_array()
+                .is_some_and(|r| !r.is_empty())
+                && turn["verification_planner"]["snapshot_id"] == bundle["snapshot_id"],
+            "Missing independent mandate verification"
+        );
+        apply_mandate(&mut result, &turn["mandate_checks"]);
+    }
     let matched = turn["decision_checks"] == result;
     if !matched {
         if let Some(flags) = result["flags"].as_array_mut() {
@@ -262,6 +289,7 @@ fn build_card(input: &Value, turn: &Value, strategy: &str) -> Result<Value> {
     "source_mode":bundle["source_mode"],"first_seen_utc":bundle["first_seen_utc"],
     "verdict":result["verdict"],"model_verdict":result["model_verdict"],
     "rejected_by_validator":!rows(&result["flags"]).is_empty(),"validator_flags":result["flags"],
+    "mandate_checks":turn["mandate_checks"],"verification_planner":turn["verification_planner"],
     "sandbox_checks_matched":matched,"validator_sandbox":turn["validator_sandbox"],"validation":turn["validation"],"alpha_metrics":metrics,"authoritative_numbers":authoritative(bundle,fit),
     "analyst_summary":comment("summary","The analyst returned an incomplete or invalid response. No usable summary was recorded."),
     "strongest_objection":comment("strongest_objection","Not provided by model."),
@@ -359,6 +387,34 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn a_custom_scan_requires_its_own_verified_plan() {
+        let mut input = json!({"bundle":{"block":123,"snapshot_id":"test"},"fit":{"fits_portfolio":true},
+            "profile":{"research_mandate":"Compare NVDA to SPY"},
+            "alpha_metrics":{"expected_edge_bps":20,"conviction_tier":"HIGH"}});
+        let text = json!({"block":123,"snapshot_id":"test","verdict":"REVIEW",
+            "mandate_checks":{"status":"PASS"}})
+        .to_string();
+        let mut turn = json!({"text":text,"decision_checks":check(&input["bundle"],&input["fit"],&text,&input["alpha_metrics"])});
+        assert!(build_card(&input, &turn, "watch").is_err());
+        turn["verification_planner"] = json!({"snapshot_id":"other"});
+        turn["mandate_checks"] =
+            json!({"status":"INSUFFICIENT_EVIDENCE","results":[{"rule":{"unsupported":"other"}}]});
+        assert!(build_card(&input, &turn, "watch").is_err());
+        turn["verification_planner"]["snapshot_id"] = json!("test");
+        let report = turn["mandate_checks"].clone();
+        apply_mandate(&mut turn["decision_checks"], &report);
+        let card = build_card(&input, &turn, "watch").unwrap();
+        assert_eq!(card["verdict"], "INSUFFICIENT_EVIDENCE");
+        assert_eq!(card["sandbox_checks_matched"], true);
+        assert!(!validated(&card));
+        input["bundle"]["block"] = json!(124);
+        assert_eq!(
+            build_card(&input, &turn, "watch").unwrap()["verdict"],
+            "REJECT"
+        );
+    }
+
     #[test]
     fn citations_and_independent_checks() {
         let b = json!({"block":123,"snapshot_id":"test"});

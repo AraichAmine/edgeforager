@@ -253,13 +253,22 @@ pub fn examine(
     }
     let (recall, outcomes) = decisions::scan_recall(bundle, strategy, &private)?;
     let input = json!({"bundle":bundle,"profile":private,"fit":fit,"alpha_metrics":alpha,"edge_rules":rules,"oms_context":oms,"recall":recall,"prior_outcomes":outcomes,"verification":verify});
+    // Freeze the independent plan before B sees the snapshot. Keep it out of B's inputs.
+    let verification = if !verify && !crate::evidence::generic(q) {
+        scan.phase(ScanPhase::Planning);
+        Some(research::validation::mandate_checks::prepare(
+            manager, q, &input,
+        )?)
+    } else {
+        None
+    };
     let scored = chrono::Utc::now();
     scan.phase(ScanPhase::Analyst);
     let mut turn = manager.analyze(&input, live_decision, probe, scan.active.as_mut())?;
     turn["trace"]["scored_utc"] = json!(scored.to_rfc3339());
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
     scan.phase(ScanPhase::Verifier);
-    research::validation::check_scan(&input, &mut turn)?;
+    research::validation::check_scan(&input, &mut turn, verification)?;
     let card = decisions::validate(&input, &turn, strategy)?;
     Ok(json!({"card":card,"probes":turn["probes"],"rules":rules}))
 }

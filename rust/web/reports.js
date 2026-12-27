@@ -394,6 +394,25 @@ const reports = (() => {
     button.setAttribute("aria-haspopup", "dialog");
     button.onclick = () => validation.open(spec);
   }
+  function mandateResult({ rule, observed, status }) {
+    const [kind, v] = Object.entries(rule)[0];
+    const reasons = {
+      original_reporting: "Headline metadata cannot establish independent reporting.",
+      history: "A historical test is required.",
+      invalid_plan: "The planner returned an invalid or incomplete test plan.",
+      other: "A requirement falls outside the supported tests.",
+    };
+    const value = number(observed);
+    const description = {
+      benchmark: `${v.symbol} vs ${v.index} · absolute difference ${value} pp · minimum ${v.min_pp} pp`,
+      move: `${v.symbol} · absolute move ${value}% · minimum ${v.min_pct}%`,
+      news: `${v.symbol} · distinct news feeds ${value} · minimum ${v.min_sources}`,
+      base_net: `Base · net edge ${basis(observed)} · minimum ${v.min_bps} bps`,
+      event: `Polymarket event ${v.event_id} · markets with two-sided books ${value}`,
+      unsupported: reasons[v],
+    }[kind];
+    return human(status) + " · " + (description || "Unknown check");
+  }
   function decision(data) {
     const { card: c, evidence: e, delivery: d, settlement: settled } = data;
     const n = c.authoritative_numbers || {},
@@ -424,6 +443,14 @@ const reports = (() => {
       "Host received the snapshot",
       (c.snapshot_id || "Snapshot ID unavailable") + " · " + (c.source_mode || "Collection mode unknown"),
     );
+    if (c.verification_planner && c.mandate_checks) {
+      const tests = c.mandate_checks.results;
+      const plan = event(log, c.verification_planner.frozen_utc, "OpenShell C planned the checks",
+        "The verifier read the mandate before the analyst started.", "agent").content;
+      disclosure(plan, "Frozen rules and planner session", {
+        rules: tests.map(t => t.rule), planner: c.verification_planner,
+      });
+    }
     const score = event(
       log,
       trace?.scored_utc,
@@ -480,6 +507,14 @@ const reports = (() => {
     ).content;
     if (c.strongest_objection) add(response, "p", "Objection · " + c.strongest_objection);
     if (c.next_check) add(response, "p", "Next check · " + c.next_check);
+    if (c.mandate_checks) {
+      const checks = event(log, c.created_utc, "Mandate checks · " + human(c.mandate_checks.status),
+        "A fresh OpenShell C worker and the host checked the saved evidence.").content;
+      for (const test of c.mandate_checks.results) add(checks, "p", mandateResult(test));
+      disclosure(checks, "Measurements and scoring workspace", {
+        sandbox: c.validator_sandbox, results: c.mandate_checks.results,
+      });
+    }
     const flags = c.validator_flags || [];
     const verdict = event(
       log,

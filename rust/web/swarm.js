@@ -41,7 +41,7 @@ function swarmGroups(activity, roster) {
     depth: "Order books", burst: "Base follow-up",
   };
   const phases = {
-    preparing: "Scan setup", analyst: "Analyst", verifier: "Verifier",
+    preparing: "Scan setup", planning: "Verification planner", analyst: "Analyst", verifier: "Verifier",
     finishing: "Final checks", prices: "Price monitor",
   };
   for (const job of jobs) {

@@ -79,3 +79,10 @@ test("inconsistent activity records keep the study live without inventing a turn
     assert.equal(group.progress, undefined);
   }
 });
+
+test("mandate planning runs separately from the analyst and scorer", () => {
+  const activity = { scans: 1, research: {}, jobs: [{kind:"scan", phase:"planning", mandate:"a"}] };
+  const group = swarmGroups(activity, [{id:"a", name:"Stock checks"}]).scan;
+  assert.equal(working(group), "Verification planner");
+  assert.equal(group.rows[0].detail, "Stock checks");
+});

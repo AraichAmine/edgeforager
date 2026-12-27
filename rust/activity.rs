@@ -8,6 +8,7 @@ use std::{fs, os::unix::fs::FileExt, path::Path};
 #[serde(rename_all = "lowercase")]
 pub enum ScanPhase {
     Preparing,
+    Planning,
     Analyst,
     Verifier,
     Finishing,

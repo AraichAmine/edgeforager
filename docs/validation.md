@@ -12,6 +12,26 @@
 
 [Previous design](https://github.com/weijianzhg/edgeforager/blob/1766f7d/docs/architecture.svg) · [Current diagram](architecture.svg) · [Trust boundaries](../ARCHITECTURE.md)
 
+## Automatic mandate checks
+
+A custom research question triggers an independent OpenClaw planning session in C before the analyst in B starts. This applies to scheduled model-backed research and manual production scans, including archive runs. The planner reads the question and proposes up to 12 tests from the table below. The host freezes the rules, closes that session and gives B its own workspace. After B responds, a fresh C worker and the host independently score the same saved observations.
+
+For example, write “Compare NVDA to the SPY benchmark. Require at least 1.5 percentage points of divergence and two distinct news sources.” Open **Findings → View decision report** to inspect the frozen rules, measured values, planner session and final decision. A 2% move against 0.5% clears the divergence test. One qualifying feed leaves the source requirement unresolved.
+
+| Check | Evidence required |
+|---|---|
+| Price move | A positive price no more than an hour old and an absolute percentage move meeting the minimum. |
+| Benchmark difference | Fresh USD returns for the named stock and SPY, QQQ, DIA or IWM on the same UTC day, at most five minutes apart. The threshold is in absolute percentage points. |
+| News coverage | Direct feed hosts with distinct screened headlines naming the stock, published on the quote’s UTC day by quote time and seen by capture. Shared titles, aggregators and undated items cannot supply extra confirmations. |
+| Base net edge | Recompute the best WETH/USDC route at the selected size from the raw quotes. Require positive net basis points after modeled costs and the specified minimum. |
+| Polymarket books | Match the event ID and require fresh two-sided books for both outcomes of each captured market. |
+
+A failed measured threshold vetoes a proposed `REVIEW`. Missing observations, unsupported conditions and invalid plans block a review with `INSUFFICIENT_EVIDENCE`. An infrastructure failure stops the scan. The planner cannot promote a rejection, waive existing checks, fetch extra data, change a schedule or send an alert. A dedicated live Base review still needs the historical test below.
+
+Different feeds may repeat one story. When the mandate asks for independent reporting, the verifier records that headline metadata cannot prove it. The host also checks for explicit independence language and common source counts for a single stock. Other natural-language conditions can be missed or misinterpreted. Check the recorded rules before relying on the result. A pass applies only to those tests. It does not establish causation or verify every sentence in B’s explanation.
+
+The extra session uses the same selected model route as B and can increase runtime and hosted usage. The local card records the plan hash, session metadata, structured rules and measurements. The public collector receives no new private fields. The default general question, diagnostics and price-only or provider-only jobs do not start this planner.
+
 ## Ask a question or reuse a proposal
 
 [![Validation of a recorded Base hypothesis with the local validator and a separate worker](validation.png)](validation.png)

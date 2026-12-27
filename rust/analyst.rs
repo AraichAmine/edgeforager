@@ -67,11 +67,11 @@ fn read_frame(stream: &mut impl BufRead, max: usize) -> Result<(String, Vec<u8>)
     let (kind, data) = line
         .strip_suffix('\n')
         .and_then(|s| s.split_once(' '))
-        .context("Incomplete OpenShell B message")?;
-    let data = B64.decode(data).context("Invalid OpenShell B data")?;
+        .context("Incomplete OpenShell agent message")?;
+    let data = B64.decode(data).context("Invalid OpenShell agent data")?;
     ensure!(
         !data.is_empty() && data.len() <= max,
-        "Oversized or empty OpenShell B message"
+        "Oversized or empty OpenShell agent message"
     );
     Ok((kind.to_owned(), data))
 }
@@ -142,6 +142,20 @@ pub(crate) fn verify_in_c(job: &V) -> Result<V> {
     Sandbox::verify(job)
 }
 
+// Never share a workspace, transcript or tools with the analyst or scoring worker.
+fn validator_turn(model: &Model, challenge: &V, prompt: &str, timeout: u64) -> Result<V> {
+    let start = Instant::now();
+    model.check()?;
+    let temp = tempfile::tempdir()?;
+    let inputs = temp.path().join("inputs");
+    fs::create_dir(&inputs)?;
+    crate::save_json(inputs.join("challenge.json"), challenge)?;
+    let sb = Sandbox::validator()?;
+    sb.stage(&inputs)?;
+    let remaining = timeout.saturating_sub(start.elapsed().as_secs());
+    sb.turn(model, prompt, "validator", remaining, false, None)
+}
+
 pub struct Study(Model);
 impl Study {
     pub fn new(model: &str) -> Result<Self> {
@@ -154,16 +168,7 @@ impl Study {
         self.critique(challenge, prompt, 180)
     }
     pub fn critique(&self, challenge: &V, prompt: &str, timeout: u64) -> Result<V> {
-        let start = Instant::now();
-        self.0.check()?;
-        let temp = tempfile::tempdir()?;
-        let inputs = temp.path().join("inputs");
-        fs::create_dir(&inputs)?;
-        crate::save_json(inputs.join("challenge.json"), challenge)?;
-        let sb = Sandbox::validator()?;
-        sb.stage(&inputs)?;
-        let remaining = timeout.saturating_sub(start.elapsed().as_secs());
-        sb.turn(&self.0, prompt, "validator", remaining, false, None)
+        validator_turn(&self.0, challenge, prompt, timeout)
     }
     pub fn turn(
         &self,
@@ -238,6 +243,9 @@ impl Analyst {
     }
     pub fn new(model: &str, region: Option<&str>) -> Result<Self> {
         Ok(Self(Model::new(model, region, false)?, Default::default()))
+    }
+    pub(crate) fn plan_checks(&self, challenge: &V, prompt: &str) -> Result<V> {
+        validator_turn(&self.0, challenge, prompt, 120)
     }
     pub fn evidence_hints(&self, q: &str) -> Result<V> {
         ensure!(

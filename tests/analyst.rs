@@ -104,11 +104,12 @@ fn switching_chat_models_preserves_settings_and_requires_hosted_consent() {
     assert!(!home.join("state/audit/broker_meta.jsonl").exists());
 }
 
-fn fixture(server: Server) {
+fn fixture(server: Server, custom: bool) {
     // First ask OpenClaw to execute the read-only Rust check. Then cite the
     // snapshot identifier from that actual tool result in a synthetic verdict.
     let re = regex::Regex::new("base-dex-66205625-[a-f0-9]{8}").unwrap();
-    for turn in 0..2 {
+    let tag = regex::Regex::new(r"\b[a-f0-9]{16}\b").unwrap();
+    for turn in 0..if custom { 4 } else { 2 } {
         let health = server
             .recv_timeout(Duration::from_secs(120))
             .unwrap()
@@ -130,7 +131,33 @@ fn fixture(server: Server) {
         let data: V = serde_json::from_reader(req.as_reader()).unwrap();
         assert_eq!(data["model"], "offline");
         assert!(!data.to_string().contains("host-only-marker"));
-        let (delta, finish) = if turn == 1 {
+        let planning = custom && turn < 2;
+        assert_eq!(
+            data.to_string().contains("independent mandate verifier"),
+            planning
+        );
+        let (delta, finish) = if planning && turn == 0 {
+            let args = json!({"path":"/sandbox/inputs/challenge.json"}).to_string();
+            (
+                json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_plan","type":"function","function":{"name":"read","arguments":args}}]}),
+                "tool_calls",
+            )
+        } else if planning {
+            let tool = data["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["role"] == "tool")
+                .unwrap()["content"]
+                .to_string();
+            assert!(tool.contains("1000 bps"));
+            for excluded in ["66205625", "portfolio", "Synthetic result", "holdings"] {
+                assert!(!tool.contains(excluded));
+            }
+            let id = tag.find(&tool).unwrap().as_str();
+            let text = json!({"id":id,"checks":[{"base_net":{"min_bps":1000}}]}).to_string();
+            (json!({"role":"assistant","content":text}), "stop")
+        } else if turn % 2 == 1 {
             let tool = data["messages"]
                 .as_array()
                 .unwrap()
@@ -140,7 +167,7 @@ fn fixture(server: Server) {
                 .to_string();
             assert!(tool.contains("edgeforager_review_allowed"));
             let id = re.find(&tool).unwrap().as_str();
-            let text=json!({"snapshot_id":id,"block":66205625,"verdict":"REJECT","summary":"Synthetic result"}).to_string();
+            let text=json!({"snapshot_id":id,"block":66205625,"verdict":if custom {"REVIEW"} else {"REJECT"},"summary":"Synthetic result"}).to_string();
             (json!({"role":"assistant","content":text}), "stop")
         } else {
             let args = json!({"command":"/sandbox/agent agent-worker tools --limits"}).to_string();
@@ -166,6 +193,16 @@ fn fixture(server: Server) {
 #[test]
 #[ignore = "requires an active OpenShell gateway and the OpenClaw image"]
 fn guest_and_host_checks_agree_on_archive_with_loopback_model() {
+    archive(false);
+}
+
+#[test]
+#[ignore = "requires an active OpenShell gateway and the OpenClaw image"]
+fn independent_c_plan_can_veto_b_in_a_fresh_worker() {
+    archive(true);
+}
+
+fn archive(custom: bool) {
     let server = Server::http(("127.0.0.1", 0)).unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let dir = tempfile::tempdir().unwrap();
@@ -186,8 +223,14 @@ fn guest_and_host_checks_agree_on_archive_with_loopback_model() {
     );
     assert!(setup.status.success(), "{setup:?}");
     // Exercise a local override of a hosted default without authorizing AWS.
+    if custom {
+        let path = home.join("profile.json");
+        let mut p: V = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        p["research_mandate"] = json!("Require a net Base WETH/USDC edge of at least 1000 bps.");
+        fs::write(path, p.to_string()).unwrap();
+    }
     let saved_profile = fs::read(home.join("profile.json")).unwrap();
-    let handle = std::thread::spawn(move || fixture(server));
+    let handle = std::thread::spawn(move || fixture(server, custom));
     let run = command(
         home,
         &[
@@ -223,7 +266,25 @@ fn guest_and_host_checks_agree_on_archive_with_loopback_model() {
             .starts_with("ef-b-")
     );
     assert_ne!(card["validator_sandbox"], card["runtime"]["sandbox"]);
-    assert_eq!(card["rejected_by_validator"], false);
+    assert_eq!(card["rejected_by_validator"], custom);
+    if custom {
+        let planner = &card["verification_planner"]["runtime"];
+        assert_eq!(planner["agent_runtime"], "openshell-c");
+        assert_eq!(planner["tools"], json!(["read"]));
+        assert_ne!(planner["sandbox"], card["validator_sandbox"]);
+        assert_ne!(planner["sandbox"], card["runtime"]["sandbox"]);
+        assert_eq!(card["model_verdict"], "REVIEW");
+        assert_eq!(card["verdict"], "REJECT");
+        assert_eq!(card["mandate_checks"]["status"], "FAIL");
+        assert!(
+            card["mandate_checks"]["results"][0]["observed"]
+                .as_f64()
+                .unwrap()
+                > 0.
+        );
+    } else {
+        assert!(card["mandate_checks"].is_null());
+    }
     assert_eq!(card["runtime"]["limits_result_seen"], true);
     assert_eq!(card["runtime"]["agent_runtime"], "openshell-b");
     assert_eq!(card["runtime"]["model_id"], "fake");
@@ -240,7 +301,7 @@ fn guest_and_host_checks_agree_on_archive_with_loopback_model() {
     assert_eq!(tool["limits"]["review_allowed"], true);
     assert!(!saved.to_string().contains("host-only-marker"));
     let log = fs::read_to_string(home.join("state/audit/broker_meta.jsonl")).unwrap();
-    assert_eq!(log.lines().count(), 2);
+    assert_eq!(log.lines().count(), if custom { 4 } else { 2 });
     for marker in [
         "host-only-marker",
         "edgeforager_review_allowed",

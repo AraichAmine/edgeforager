@@ -1,4 +1,4 @@
-//! Entrypoint for the guest binary in B. Never load host configuration here.
+//! Entrypoint for the guest binary in B and C. Never load host configuration here.
 use super::*;
 use tiny_http::{Header, Method, Response, Server};
 const HELPER_FILE: &str = "/tmp/edgeforager-helper.json";
@@ -55,7 +55,7 @@ fn invoke(state: &Path, config: &V, session: &str, prompt: &str, timeout: u64) -
         .into_iter()
         .find(|s| reason.contains(s))
         .unwrap_or("agent error");
-        bail!("OpenClaw failed in B ({class}, {})", out.status)
+        bail!("OpenClaw guest failed ({class}, {})", out.status)
     }
     Ok(serde_json::from_slice(&out.stdout)?)
 }
