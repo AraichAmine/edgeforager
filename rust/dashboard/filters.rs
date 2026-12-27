@@ -117,10 +117,20 @@ fn index(root: &Path) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-pub(super) fn counts(root: &Path) -> Result<V> {
+fn newest_first(a: &Entry, b: &Entry) -> std::cmp::Ordering {
+    b.completed.cmp(&a.completed).then_with(|| a.id.cmp(&b.id))
+}
+
+pub(super) fn overview(root: &Path) -> Result<(V, Option<String>)> {
+    let items = index(root)?;
+    let latest_review = items
+        .iter()
+        .filter(|i| i.review)
+        .min_by(|a, b| newest_first(a, b))
+        .map(|i| i.id.clone());
     let mut by_mandate = std::collections::BTreeMap::new();
     let mut total = 0;
-    for item in index(root)? {
+    for item in items {
         let count = usize::from(item.review);
         total += count;
         let entry = by_mandate
@@ -136,7 +146,7 @@ pub(super) fn counts(root: &Path) -> Result<V> {
         .into_iter()
         .map(|(id, (reviews, _, name))| json!({"id":id,"reviews":reviews,"name":name}))
         .collect::<Vec<_>>();
-    Ok(json!({"reviews":total,"mandates":mandates}))
+    Ok((json!({"reviews":total,"mandates":mandates}), latest_review))
 }
 
 pub(super) fn page(root: &Path, query: &str, limit: usize) -> Result<Vec<u8>> {
@@ -153,7 +163,7 @@ pub(super) fn page(root: &Path, query: &str, limit: usize) -> Result<Vec<u8>> {
     }
     let mut items = index(root)?;
     items.retain(|i| (selected.is_empty() || selected == i.mandate) && (!reviews || i.review));
-    items.sort_unstable_by(|a, b| b.completed.cmp(&a.completed).then_with(|| a.id.cmp(&b.id)));
+    items.sort_unstable_by(newest_first);
     if !reviews {
         // Use the same ranking window, scoped to this mandate.
         items.truncate(100);
@@ -221,7 +231,9 @@ mod tests {
             root.join("cards/card-link.json"),
         )?;
         let get = |query| -> Result<V> { Ok(serde_json::from_slice(&page(root, query, 1)?)?) };
-        assert_eq!(counts(root)?["reviews"], 3);
+        let (counts, latest) = overview(root)?;
+        assert_eq!(counts["reviews"], 3);
+        assert_eq!(latest.as_deref(), Some("card-recent"));
         let first = get("mandate=a&reviews=true&page=1")?;
         assert_eq!(first["pages"], 2);
         assert!(txt(&first["html"]).contains("#/reports/card-recent"));
@@ -232,7 +244,9 @@ mod tests {
         assert!(txt(&get("mandate=a&reviews=false")?["html"]).contains("#/reports/card-reject"));
         fs::remove_file(root.join("cards/card-old.json"))?;
         put("card-recent", Some("a"), "EXPIRED", 2024, 42)?;
-        assert_eq!(counts(root)?["reviews"], 1);
+        let (counts, latest) = overview(root)?;
+        assert_eq!(counts["reviews"], 1);
+        assert_eq!(latest.as_deref(), Some("card-legacy"));
         assert_eq!(get("mandate=a&reviews=true")?["count"], 0);
         Ok(())
     }

@@ -20,7 +20,7 @@ Open **Mandates** and select a research mandate or choose **+ New mandate**. Eac
 | --- | --- |
 | [Instructions](screenshots/mandate-instructions.png) | Name the mandate and describe what the analyst should investigate. Review [suggested feeds](operations.md#plan-from-a-private-question) before saving any public terms. |
 | [Data feeds](collection.png) | Search the catalog, browse by topic or filter to **MCP providers**. Open **Selected** to review your choices. Check the public request preview, then select **Save feeds**. |
-| [Scan schedule](screenshots/mandate-schedule.png) | Choose a preset or enter precise intervals for scans and news. **Save schedule** leaves pending feed edits untouched. |
+| Scan schedule | Switching mandates highlights the saved preset, such as [10 minutes](screenshots/mandate-schedule.png) or [15 minutes](screenshots/mandate-schedule-15.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
 
 For the AMD example, choose **Stocks & ETFs**, enter `AMD` and add **Market benchmark**. Select QQQ, SPY, DIA or IWM. To include economic data, open **FRED** and [configure an action](screenshots/mandate-provider.png). Providers see public inputs, IP address and timing.
 
@@ -66,7 +66,7 @@ In a [multi-agent study](research-vault.md#start-a-study), agents take turns wit
 
 ## Read the evidence
 
-- **Findings → Ranked findings** shows the latest decision for each enabled mandate at its current revision. Filter by **Research mandate** to see more decisions. Open **View decision report** for the saved snapshot, the analyst’s reasoning, independent checks and any later paper outcome.
+- **Findings → Ranked findings** shows the latest decision for each enabled mandate at its current revision. When no current decisions are available, **All mandates** shows the [latest saved review](screenshots/latest-saved-review.png) separately, if one exists. It may come from an earlier configuration or a replay. Filter by **Research mandate** to see more decisions. Open **View decision report** for the saved snapshot, the analyst’s reasoning, independent checks and any later paper outcome.
 - **Findings → For review** keeps every `REVIEW` decision, newest first, including historical replays. The same market can appear more than once. A score ranks ideas for investigation and does not predict returns.
 - **Findings → Saved reports** lists saved decisions and completed studies. Each report stays tied to the original observation. Expand the timeline to inspect the evidence and any gaps. Reports can contain private research text.
 

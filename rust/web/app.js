@@ -288,7 +288,14 @@ $("cards").addEventListener("click", (event) => {
 const findingMandate = $("finding-mandate");
 let findingPage = 1, findingRequest = 0, ranked, reviewCounts;
 function findingOptions(data) {
-  ranked = { html: data.html, count: data.count, preview: data.activity.preview, readings: data.readings || {} };
+  const readings = data.readings || {};
+  const hasResults = data.html || data.saved_review || Object.keys(readings).length;
+  ranked = {
+    html: data.html, count: data.count, preview: data.activity.preview, readings,
+    savedReview: data.saved_review,
+    badge: data.saved_review ? data.filters.reviews + " for review" : data.count,
+    welcome: data.activity.preview || (!data.count && (!hasResults || !hasProfile || needsModel || hosted)),
+  };
   const selectedId = findingMandate.value;
   const options = new Map(data.mandates.map(m => [m.id, m.name + (m.enabled ? "" : " (paused)")]));
   reviewCounts = new Map([["", data.filters.reviews]]);
@@ -309,7 +316,8 @@ async function loadFindings(page = 1) {
   $("review-count").textContent = reviewCounts.get(mandate) || 0;
   findingPage = page;
   const filtered = reviews || Boolean(mandate);
-  $("welcome").hidden = filtered || (ranked.count > 0 && !ranked.preview);
+  $("welcome").hidden = filtered || !ranked.welcome;
+  $("saved-review").hidden = filtered || !ranked.savedReview;
   const query = new URLSearchParams({ reviews, mandate, page }).toString();
   if (filtered && cards.dataset.query !== query) {
     cards.hidden = true;
@@ -321,19 +329,24 @@ async function loadFindings(page = 1) {
     if (version !== findingRequest) return;
     cards.dataset.query = query;
     cards.hidden = false;
-    $("count").textContent = data.count;
+    $("count").textContent = data.badge ?? data.count;
     findingPage = data.page || 1;
     $("finding-pages").hidden = !(data.pages > 1);
     $("finding-prev").disabled = findingPage === 1;
     $("finding-next").disabled = findingPage === data.pages;
     if (reviews) $("review-count").textContent = data.count;
-    status.textContent = !filtered ? (roster.length > 1 ? "Latest decision per active mandate · Choose a mandate for history" : "") : !data.count
-      ? reviews ? "No findings flagged for review." : "No findings for this mandate."
-      : (reviews ? "Newest first" : "Complete evidence first, then highest score") +
-        (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
     const readings = reviews ? "" : mandate ? ranked.readings[mandate] || "" : Object.values(ranked.readings).join("");
-    if (readings && mandate && !data.count) status.textContent = "Latest provider readings";
-    renderCards(cards, readings + data.html);
+    if (!filtered) {
+      status.textContent = !data.count ? "No current ranked findings" :
+        roster.length > 1 ? "Latest decision per active mandate · Choose a mandate for history" : "";
+    } else if (!data.count) {
+      status.textContent = reviews ? "No findings flagged for review." :
+        readings ? "Latest provider readings" : "No findings for this mandate.";
+    } else {
+      status.textContent = (reviews ? "Newest first" : "Complete evidence first, then highest score") +
+        (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
+    }
+    renderCards(cards, (data.savedReview || "") + readings + data.html);
   } catch (error) {
     if (version !== findingRequest) return;
     status.textContent = "Couldn’t load findings. " + error.message;
@@ -937,10 +950,10 @@ async function update() {
   $("markets").textContent = [...new Set(data.mandates.filter((m) => m.enabled).flatMap((m) => m.settings.markets))]
     .map((m) => (m === "prediction-markets" ? "prediction markets" : m))
     .join(" · ");
-  if (!data.count || data.activity.preview) firstRun(data);
   findingOptions(data);
+  if (ranked.welcome) firstRun(data);
   if ($("findings").hidden) {
-    $("count").textContent = data.count;
+    $("count").textContent = ranked.badge;
   } else {
     loadFindings(findingPage);
   }

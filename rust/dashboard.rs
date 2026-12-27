@@ -515,7 +515,17 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .iter()
         .map(|card| findings::render(card, &staged, &history))
         .collect::<String>();
-    html.insert_str(0, &notices);
+    html.push_str(&notices);
+    // Keep historical reviews separate from current decisions, counts and live leads.
+    let (filters, latest_review) = filters::overview(&state())?;
+    let saved_review = if cards.is_empty() {
+        latest_review
+            .and_then(|id| reports::saved_card(&state(), &id))
+            .filter(|(card, _)| card["verdict"] == "REVIEW")
+            .map(|(card, _)| findings::render(&card, &staged, &history))
+    } else {
+        None
+    };
     let p = if home().join("profile.json").exists() {
         profile()?
     } else {
@@ -565,7 +575,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters::counts(&state())?,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {
