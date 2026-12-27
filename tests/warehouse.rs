@@ -353,7 +353,7 @@ fn warehouse_documents_jsonl_and_cross_asset_compare_work_offline() {
             "query",
             "compare",
             "--instruments",
-            "yahoo-futures:ZS=F",
+            "futures-energy:ZS=F",
         ],
     );
     assert!(
@@ -362,4 +362,49 @@ fn warehouse_documents_jsonl_and_cross_asset_compare_work_offline() {
             .unwrap()
             .contains("edgeforager warehouse backfill-yahoo --symbols ZS=F")
     );
+
+    // Re-ingesting a live snapshot with the same (instrument_id, event_ts) deduplicates cleanly
+    let snap_path = tmp.path().join("snap.json");
+    fs::write(
+        &snap_path,
+        json!({
+            "snapshot_id": "all-rust-1798135202-abcdef123456",
+            "asset_class": "all",
+            "observed_utc": "2026-12-24T18:00:02Z",
+            "first_seen_utc": "2026-12-27T10:00:00Z",
+            "instruments": [
+                {"symbol": "BG", "venue": "equities-public", "asset_class": "stocks", "price": 87.81, "observed_ts": 1798135202}
+            ],
+            "social_feed": {"posts": []},
+            "feed_errors": []
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let first = run_cli(
+        &home,
+        &[
+            "warehouse",
+            "--db",
+            db_str,
+            "import",
+            snap_path.to_str().unwrap(),
+            "--format",
+            "snapshot-json",
+        ],
+    );
+    let second = run_cli(
+        &home,
+        &[
+            "warehouse",
+            "--db",
+            db_str,
+            "import",
+            snap_path.to_str().unwrap(),
+            "--format",
+            "snapshot-json",
+        ],
+    );
+    assert_eq!(first["observations"], 1);
+    assert_eq!(second["observations"], 0);
 }

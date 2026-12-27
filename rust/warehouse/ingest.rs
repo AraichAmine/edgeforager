@@ -126,6 +126,17 @@ pub(crate) fn ingest_bundle(db: &mut Connection, bundle: &V) -> Result<V> {
             .or_else(|| row["volume"].as_f64())
             .filter(|v| v.is_finite());
 
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM observations WHERE instrument_id=?1 AND event_ts=?2 LIMIT 1",
+                params![instrument_id, event_ts],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if existing.is_some() {
+            continue;
+        }
+
         tx.execute(
             "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -859,10 +870,12 @@ pub(crate) fn backfill_yahoo(
             .with_context(|| format!("Missing chart result for {sym}"))?;
         let meta = &result["meta"];
         let itype = meta["instrumentType"].as_str().unwrap_or("EQUITY");
+        // Match the canonical asset_class and venue names used by live OpenShell A
+        // captures so backfilled bars and live quotes form one continuous series.
         let (asset_class, venue) = if sym.ends_with("=F") || itype == "FUTURE" {
-            ("commodity", "yahoo-futures")
+            ("commodities", "futures-energy")
         } else {
-            ("equity", "yahoo-equities")
+            ("stocks", "equities-public")
         };
         let instrument_id = format!("{venue}:{sym}");
         let timestamps = result["timestamp"]
