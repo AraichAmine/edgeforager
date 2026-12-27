@@ -269,6 +269,14 @@ pub fn examine(
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
     scan.phase(ScanPhase::Verifier);
     research::validation::check_scan(&input, &mut turn, verification)?;
+    turn["checks_utc"] = json!(chrono::Utc::now().to_rfc3339());
+    if !verify {
+        turn["agents"] =
+            decisions::verification::review(manager, &input, &turn, |agent, agents| {
+                scan.phase(ScanPhase::Reviewing { agent, agents });
+            })?;
+    }
+    scan.phase(ScanPhase::Finishing);
     let card = decisions::validate(&input, &turn, strategy)?;
     Ok(json!({"card":card,"probes":turn["probes"],"rules":rules}))
 }
@@ -308,7 +316,6 @@ fn cycle(
             .unwrap_or_default();
     }
     let result = examine(&b, scan, strategy, manager, live_decision, false)?;
-    scan.phase(ScanPhase::Finishing);
     let later = if dex {
         feed.and_then(|f| f.confirmation(&result["card"]))
     } else {

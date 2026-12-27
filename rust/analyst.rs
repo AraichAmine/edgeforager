@@ -9,6 +9,7 @@ mod triage;
 use crate::activity::Marker;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
+pub(crate) use guest::overview_instruments;
 pub use guest::worker;
 use model::Model;
 pub use model::{check_endpoint, gpu_model, model_reserve_bytes, models, probe, validate_route};
@@ -244,7 +245,7 @@ impl Analyst {
     pub fn new(model: &str, region: Option<&str>) -> Result<Self> {
         Ok(Self(Model::new(model, region, false)?, Default::default()))
     }
-    pub(crate) fn plan_checks(&self, challenge: &V, prompt: &str) -> Result<V> {
+    pub(crate) fn validator_turn(&self, challenge: &V, prompt: &str) -> Result<V> {
         validator_turn(&self.0, challenge, prompt, 120)
     }
     pub fn evidence_hints(&self, q: &str) -> Result<V> {

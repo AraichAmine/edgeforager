@@ -5,12 +5,13 @@ use serde::{Deserialize, Serialize};
 use std::{fs, os::unix::fs::FileExt, path::Path};
 
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(tag = "phase", rename_all = "lowercase")]
 pub enum ScanPhase {
     Preparing,
     Planning,
     Analyst,
     Verifier,
+    Reviewing { agent: usize, agents: usize },
     Finishing,
     Prices,
 }
@@ -31,6 +32,7 @@ pub enum Work {
         task: String,
     },
     Scan {
+        #[serde(flatten)]
         phase: ScanPhase,
         mandate: Option<String>,
     },
@@ -205,13 +207,25 @@ mod tests {
                 task: "stocks".to_owned(),
             },
         )?;
-        let _scan = Marker::create(
+        let mut scan = Marker::create(
             path,
             Work::Scan {
                 phase: ScanPhase::Verifier,
                 mandate: Some("default".into()),
             },
         )?;
+        scan.update(Work::Scan {
+            phase: ScanPhase::Reviewing {
+                agent: 2,
+                agents: 3,
+            },
+            mandate: None,
+        });
+        let jobs = json!(snapshot(path)?.jobs);
+        assert_eq!(
+            jobs[1],
+            json!({"kind":"scan","phase":"reviewing","agent":2,"agents":3,"mandate":null})
+        );
         let old = fs::File::create(path.join("collect-legacy"))?;
         old.lock()?;
         let extra = path.join("scan-extra");

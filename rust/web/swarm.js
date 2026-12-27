@@ -13,12 +13,12 @@ function studyRows(job) {
   if (!Number.isInteger(agents) || agents < 1 || agents > 6 ||
       !Number.isInteger(rounds) || rounds < 1 || rounds > 3 ||
       !Number.isInteger(completed) || completed < 0 || !validPhase)
-    return { rows: [{ name: "Study", state: "Working" }] };
+    return { rows: [{ name: "Study", group: "scan", state: "Working" }] };
 
   const round = Math.min(rounds, 1 + Math.floor(completed / agents));
   const done = completed - (round - 1) * agents;
   const rows = [];
-  if (phase === "preparing") rows.push({ name: "Study setup", state: "Working" });
+  if (phase === "preparing") rows.push({ name: "Study setup", group: "scan", state: "Working" });
   for (let i = 0; i < agents; i++) {
     const state = i < done ? "Done" : phase === "turn" && i === done ? "Working" : "Waiting";
     const name = "Agent " + (i + 1);
@@ -27,43 +27,61 @@ function studyRows(job) {
       rows.push({ name: "Helper " + job.helper, detail: "For " + name, state: "Working" });
     } else rows.push({ name, state });
   }
-  if (phase === "saving") rows.push({ name: "Saving report", state: "Working" });
-  else rows.push({ name: "Reviewer", state: phase === "review" ? "Working" : "Waiting" });
+  if (phase === "saving") rows.push({ name: "Saving report", group: "scan", state: "Working" });
+  else rows.push({ name: "Reviewer", group: "verify", state: phase === "review" ? "Working" : "Waiting" });
   return { rows, progress: "Round " + round + " of " + rounds + " · " + done + " of " + agents + " done" };
 }
 
 function swarmGroups(activity, roster) {
   const jobs = activity.jobs || [];
-  const collectors = [], scans = [];
+  const groups = {
+    collect: { rows: [], idle: "Fetches public quotes, news and order books." },
+    study: { rows: [], idle: "The analyst and research team investigate saved evidence." },
+    verify: { rows: [], idle: "The team combines rule checks with OpenClaw reviews of the answer and evidence." },
+    scan: { rows: [], idle: "Coordinates scans, checks prices and makes the final decision." },
+  };
+  let scans = 0;
   const feeds = {
     stocks: "Stock quotes", commodities: "Commodities", crypto: "Base quotes",
     "prediction-markets": "Prediction markets", all: "Multiple markets",
     depth: "Order books", burst: "Base follow-up",
   };
   const phases = {
-    preparing: "Scan setup", planning: "Verification planner", analyst: "Analyst", verifier: "Verifier",
-    finishing: "Final checks", prices: "Price monitor",
+    preparing: ["scan", "Scan setup"], prices: ["scan", "Price monitor"],
+    planning: ["verify", "Verification planner"], analyst: ["study", "Analyst"],
+    verifier: ["verify", "Rules worker"], reviewing: ["verify", "Verification agent"],
+    finishing: ["scan", "Final checks"],
   };
   for (const job of jobs) {
-    if (job.kind === "collect") collectors.push({ name: feeds[job.task] || "Public data", state: "Working" });
-    if (job.kind === "scan") scans.push({
-      name: job.helper ? "Analyst helper " + job.helper : phases[job.phase] || "Market scan",
-      state: "Working",
-      detail: roster.find(m => m.id === job.mandate)?.name,
+    if (job.kind === "collect")
+      groups.collect.rows.push({ name: feeds[job.task] || "Public data", state: "Working" });
+    if (job.kind !== "scan") continue;
+    scans++;
+    const [key, role] = phases[job.phase] || ["scan", "Market scan"];
+    const detail = roster.find(m => m.id === job.mandate)?.name;
+    if (job.phase === "reviewing" && Number.isInteger(job.agents) && job.agents <= 3 &&
+        Number.isInteger(job.agent) && job.agent >= 1 && job.agent <= job.agents) {
+      groups.verify.rows.push({name: "Rules worker", detail, state: "Done"});
+      for (let i = 1; i <= job.agents; i++) groups.verify.rows.push({
+        name: "Verification agent " + i, detail,
+        state: i < job.agent ? "Done" : i === job.agent ? "Working" : "Waiting",
+      });
+    } else groups[key].rows.push({
+      name: job.phase === "analyst" && job.helper ? "Analyst helper " + job.helper : role,
+      state: "Working", detail,
     });
   }
-  // Older workers hold empty markers. Preserve their activity without
-  // guessing which particular agent or stage is running.
-  while (collectors.length < (activity.collectors ?? Number(activity.collecting)))
-    collectors.push({ name: "Public data", state: "Working" });
-  while (scans.length < activity.scans) scans.push({ name: "Market scan", state: "Working" });
-  if (activity.research.validating) scans.push({ name: "Historical test", state: "Working" });
-  return {
-    collect: { rows: collectors, idle: "Fetches public quotes, news and order books." },
-    study: activity.study ? studyRows(jobs.find(j => j.kind === "study"))
-      : { rows: [], idle: "Agents study saved evidence in turns. A reviewer then checks their conclusions." },
-    scan: { rows: scans, idle: "Checks prices, analyses snapshots, verifies findings and runs historical tests." },
-  };
+  // Count a marker once even as a single scan moves between workspaces.
+  while (groups.collect.rows.length < (activity.collectors ?? Number(activity.collecting)))
+    groups.collect.rows.push({ name: "Public data", state: "Working" });
+  for (; scans < activity.scans; scans++) groups.scan.rows.push({ name: "Market scan", state: "Working" });
+  if (activity.research.validating) groups.verify.rows.push({ name: "Historical test", state: "Working" });
+  if (activity.study) {
+    const study = studyRows(jobs.find(j => j.kind === "study"));
+    groups.study.progress = study.progress;
+    for (const row of study.rows) groups[row.group || "study"].rows.push(row);
+  }
+  return groups;
 }
 
 function agentMap(root) {

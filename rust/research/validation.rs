@@ -239,8 +239,8 @@ pub(crate) fn check_scan(
     let draft = decisions::citation(turn["text"].as_str().unwrap_or_default());
     let mut job = json!({});
     let mut preliminary = decisions::check(b, fit, &draft, a);
-    if let Some(plan) = &verification {
-        decisions::apply_mandate(&mut preliminary, &mandate_checks::evaluate(&plan.job)?);
+    if let Some(tests) = verification.as_ref().and_then(|p| p.job.as_ref()) {
+        decisions::apply_mandate(&mut preliminary, &mandate_checks::evaluate(tests)?);
     }
     // A live Base recommendation must also survive historical validation.
     // The current observation is strictly outside the historical sample.
@@ -262,7 +262,9 @@ pub(crate) fn check_scan(
         job["current"] = b["raw_quotes"].clone();
     }
     if let Some(plan) = verification {
-        job["mandate_checks"] = plan.job;
+        if let Some(tests) = plan.job {
+            job["mandate_checks"] = tests;
+        }
         turn["verification_planner"] = plan.planner;
     }
     job["decision"] = decision_input(b, fit, &draft, a);

@@ -354,7 +354,7 @@ fn compact_supplement(sup: &V) -> V {
 // Large token identifiers and duplicated depth dominate the combined tool
 // response. Keep market identity, outcome, prices and timestamps in the
 // overview. Full records remain in the read-only snapshot.
-fn overview_instruments(snap: &V) -> V {
+pub(crate) fn overview_instruments(snap: &V) -> V {
     let mut rows = snap["instruments"].clone();
     for row in rows.as_array_mut().into_iter().flatten() {
         if row["asset_class"] == "prediction-markets"

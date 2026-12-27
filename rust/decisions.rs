@@ -8,6 +8,7 @@ pub(crate) mod movers;
 pub(crate) use monitor::expected_close;
 mod settings;
 pub mod telegram;
+pub(crate) mod verification;
 
 use crate::{number, rows, strval};
 use anyhow::{Context, Result, ensure};
@@ -233,13 +234,14 @@ fn build_card(input: &Value, turn: &Value, strategy: &str) -> Result<Value> {
     let question = strval(&input["profile"]["research_mandate"]).trim();
     if production(strategy) && !crate::evidence::generic(question) {
         ensure!(
-            turn["mandate_checks"]["results"]
-                .as_array()
-                .is_some_and(|r| !r.is_empty())
+            (!rows(&turn["mandate_checks"]["results"]).is_empty()
+                || !rows(&turn["verification_planner"]["questions"]).is_empty())
                 && turn["verification_planner"]["snapshot_id"] == bundle["snapshot_id"],
             "Missing independent mandate verification"
         );
-        apply_mandate(&mut result, &turn["mandate_checks"]);
+        if !turn["mandate_checks"].is_null() {
+            apply_mandate(&mut result, &turn["mandate_checks"]);
+        }
     }
     let matched = turn["decision_checks"] == result;
     if !matched {
@@ -271,6 +273,8 @@ fn build_card(input: &Value, turn: &Value, strategy: &str) -> Result<Value> {
             "REJECT"
         });
     }
+    let verification =
+        production(strategy).then(|| verification::finish(&mut result, turn, snapshot));
     let comment = |field: &str, fallback: &str| {
         parsed[field]
             .as_str()
@@ -289,7 +293,7 @@ fn build_card(input: &Value, turn: &Value, strategy: &str) -> Result<Value> {
     "source_mode":bundle["source_mode"],"first_seen_utc":bundle["first_seen_utc"],
     "verdict":result["verdict"],"model_verdict":result["model_verdict"],
     "rejected_by_validator":!rows(&result["flags"]).is_empty(),"validator_flags":result["flags"],
-    "mandate_checks":turn["mandate_checks"],"verification_planner":turn["verification_planner"],
+    "verification":verification,
     "sandbox_checks_matched":matched,"validator_sandbox":turn["validator_sandbox"],"validation":turn["validation"],"alpha_metrics":metrics,"authoritative_numbers":authoritative(bundle,fit),
     "analyst_summary":comment("summary","The analyst returned an incomplete or invalid response. No usable summary was recorded."),
     "strongest_objection":comment("strongest_objection","Not provided by model."),
@@ -369,7 +373,7 @@ mod tests {
         assert!(!citation(&text).contains("private"));
         assert!(!citation(&text).contains("PASS"));
         let input = json!({"bundle":b,"fit":fit,"alpha_metrics":a});
-        let mut turn = json!({"text":text,"decision_checks":check(&b,&fit,&text,&a)});
+        let mut turn = json!({"text":text,"decision_checks":check(&b,&fit,&text,&a),"agents":[{"status":"SUPPORTED","snapshot_id":"test"}]});
         assert_eq!(
             build_card(&input, &turn, "watch").unwrap()["verdict"],
             "REJECT"
@@ -437,7 +441,7 @@ mod tests {
         );
         assert_eq!(limits(&b, &f, &a)["edgeforager_review_allowed"], true);
         let input = json!({"bundle":b,"fit":f,"alpha_metrics":a});
-        let turn = json!({"text":raw,"decision_checks":checks});
+        let turn = json!({"text":raw,"decision_checks":checks,"agents":[{"status":"SUPPORTED","snapshot_id":"test"}]});
         assert!(validated(&build_card(&input, &turn, "watch").unwrap()));
         assert_eq!(
             build_card(&input, &json!({"text":raw}), "watch").unwrap()["verdict"],

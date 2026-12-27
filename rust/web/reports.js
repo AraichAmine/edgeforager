@@ -443,12 +443,16 @@ const reports = (() => {
       "Host received the snapshot",
       (c.snapshot_id || "Snapshot ID unavailable") + " · " + (c.source_mode || "Collection mode unknown"),
     );
-    if (c.verification_planner && c.mandate_checks) {
-      const tests = c.mandate_checks.results;
-      const plan = event(log, c.verification_planner.frozen_utc, "OpenShell C planned the checks",
-        "The verifier read the mandate before the analyst started.", "agent").content;
+    const team = c.verification;
+    const planner = team?.planner || c.verification_planner;
+    const mandate = team?.rules?.mandate || c.mandate_checks;
+    if (planner) {
+      const tests = mandate?.results || [];
+      const plan = event(log, planner.frozen_utc, "OpenShell C planned the checks",
+        "The verification team read the mandate before the analyst started.", "agent").content;
+      for (const question of planner.questions || []) add(plan, "p", question);
       disclosure(plan, "Frozen rules and planner session", {
-        rules: tests.map(t => t.rule), planner: c.verification_planner,
+        rules: tests.map(t => t.rule), planner,
       });
     }
     const score = event(
@@ -507,13 +511,19 @@ const reports = (() => {
     ).content;
     if (c.strongest_objection) add(response, "p", "Objection · " + c.strongest_objection);
     if (c.next_check) add(response, "p", "Next check · " + c.next_check);
-    if (c.mandate_checks) {
-      const checks = event(log, c.created_utc, "Mandate checks · " + human(c.mandate_checks.status),
-        "A fresh OpenShell C worker and the host checked the saved evidence.").content;
-      for (const test of c.mandate_checks.results) add(checks, "p", mandateResult(test));
-      disclosure(checks, "Measurements and scoring workspace", {
-        sandbox: c.validator_sandbox, results: c.mandate_checks.results,
-      });
+    if (team || mandate) {
+      const agents = team?.agents || [];
+      const checks = event(log, agents.at(-1)?.returned_utc || c.created_utc,
+        "OpenShell C · Verification team · " + human(team?.status || mandate?.status),
+        "Rules worker · " + human(team?.rules?.status || mandate?.status), "agent").content;
+      for (const test of mandate?.results || []) add(checks, "p", mandateResult(test));
+      for (const [index, agent] of agents.entries()) {
+        add(checks, "strong", "Verification agent " + (index + 1) + " · " + human(agent.status));
+        for (const q of agent.questions || []) add(checks, "p", q);
+        add(checks, "p", agent.reason);
+        if (agent.evidence) add(checks, "small", "Evidence · " + human(agent.evidence));
+      }
+      disclosure(checks, "Verification sessions and measurements", team || mandate);
     }
     const flags = c.validator_flags || [];
     const verdict = event(

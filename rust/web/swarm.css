@@ -142,7 +142,18 @@
   border-radius: 12px;
 }
 #swarm-study svg { color: #d6baff; background: #3b2c62; }
-#swarm-scan svg { color: #ffcf91; background: #473143; }
+.swarm-branches summary small {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.swarm-branches summary > span { min-width: 0; overflow-wrap: anywhere; }
+.swarm-branches summary::after { flex: none; }
+#swarm-scan svg { color: #8df0d9; background: #203f45; }
+#swarm-verify svg { color: #ffcf91; background: #473143; }
 .swarm-branches .busy {
   border-color: #4aa79c;
   box-shadow: 0 0 22px #56f7ce0e;
@@ -198,6 +209,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .swarm-badge.working::before { animation: none; }
+}
+@media (min-width: 1011px) and (max-width: 1340px) {
+  .swarm-branches summary { padding: 12px 10px; gap: 7px; font-size: 14px; }
+  .swarm-branches svg { width: 30px; height: 30px; padding: 6px; }
+  .swarm-row { align-items: flex-start; flex-direction: column; }
 }
 @media (max-width: 1010px) {
   .swarm-toolbar { padding: 14px; }

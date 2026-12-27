@@ -104,12 +104,25 @@ fn switching_chat_models_preserves_settings_and_requires_hosted_consent() {
     assert!(!home.join("state/audit/broker_meta.jsonl").exists());
 }
 
-fn fixture(server: Server, custom: bool) {
+#[derive(Copy, Clone, PartialEq)]
+enum Case {
+    Default,
+    Numeric,
+    Comparison,
+}
+
+fn fixture(server: Server, case: Case) {
+    let custom = case != Case::Default;
     // First ask OpenClaw to execute the read-only Rust check. Then cite the
     // snapshot identifier from that actual tool result in a synthetic verdict.
     let re = regex::Regex::new("base-dex-66205625-[a-f0-9]{8}").unwrap();
-    let tag = regex::Regex::new(r"\b[a-f0-9]{16}\b").unwrap();
-    for turn in 0..if custom { 4 } else { 2 } {
+    let tag = regex::Regex::new(r#""id"\s*:\s*"([a-f0-9]{16})""#).unwrap();
+    let turns = match case {
+        Case::Default => 4,
+        Case::Numeric => 6,
+        Case::Comparison => 8,
+    };
+    for turn in 0..turns {
         let health = server
             .recv_timeout(Duration::from_secs(120))
             .unwrap()
@@ -136,13 +149,18 @@ fn fixture(server: Server, custom: bool) {
             data.to_string().contains("independent mandate verifier"),
             planning
         );
-        let (delta, finish) = if planning && turn == 0 {
+        let reviewing = turn >= if custom { 4 } else { 2 };
+        assert_eq!(
+            data.to_string().contains("independent result verifier"),
+            reviewing
+        );
+        let (delta, finish) = if (planning || reviewing) && turn % 2 == 0 {
             let args = json!({"path":"/sandbox/inputs/challenge.json"}).to_string();
             (
                 json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_plan","type":"function","function":{"name":"read","arguments":args}}]}),
                 "tool_calls",
             )
-        } else if planning {
+        } else if planning || reviewing {
             let tool = data["messages"]
                 .as_array()
                 .unwrap()
@@ -150,12 +168,29 @@ fn fixture(server: Server, custom: bool) {
                 .find(|m| m["role"] == "tool")
                 .unwrap()["content"]
                 .to_string();
-            assert!(tool.contains("1000 bps"));
-            for excluded in ["66205625", "portfolio", "Synthetic result", "holdings"] {
-                assert!(!tool.contains(excluded));
-            }
-            let id = tag.find(&tool).unwrap().as_str();
-            let text = json!({"id":id,"checks":[{"base_net":{"min_bps":1000}}]}).to_string();
+            // Tool wrappers can carry their own hex identifiers.
+            let tool = tool.replace(r#"\""#, "\"");
+            let id = &tag.captures(&tool).expect("missing challenge id")[1];
+            let text = if planning {
+                assert!(tool.contains(if case == Case::Numeric { "1000 bps" } else { "opposite signs" }));
+                for excluded in ["66205625", "portfolio", "Synthetic result", "holdings"] {
+                    assert!(!tool.contains(excluded));
+                }
+                if case == Case::Comparison {
+                    json!({"id":id,"checks":[{"question":"Compare the net signs."},{"question":"Check units."}]})
+                } else {
+                    json!({"id":id,"checks":[{"base_net":{"min_bps":1000}}]})
+                }
+            } else {
+                assert!(tool.contains("Synthetic result") && tool.contains("66205625"));
+                assert!(!tool.contains("holdings") && !tool.contains("notifications"));
+                assert!(tool.contains("quotes"));
+                if case == Case::Comparison {
+                    assert_eq!(tool.contains("Compare the net signs."), turn==5);
+                    assert_eq!(tool.contains("Check units."), turn==7);
+                }
+                json!({"id":id,"status":if turn == 7 {"CONTRADICTED"} else {"SUPPORTED"},"evidence":"quotes","reason":"Synthetic verifier output."})
+            }.to_string();
             (json!({"role":"assistant","content":text}), "stop")
         } else if turn % 2 == 1 {
             let tool = data["messages"]
@@ -193,16 +228,23 @@ fn fixture(server: Server, custom: bool) {
 #[test]
 #[ignore = "requires an active OpenShell gateway and the OpenClaw image"]
 fn guest_and_host_checks_agree_on_archive_with_loopback_model() {
-    archive(false);
+    archive(Case::Default);
 }
 
 #[test]
 #[ignore = "requires an active OpenShell gateway and the OpenClaw image"]
 fn independent_c_plan_can_veto_b_in_a_fresh_worker() {
-    archive(true);
+    archive(Case::Numeric);
 }
 
-fn archive(custom: bool) {
+#[test]
+#[ignore = "requires an active OpenShell gateway and the OpenClaw image"]
+fn free_form_verifier_can_veto_b_without_a_numeric_rule() {
+    archive(Case::Comparison);
+}
+
+fn archive(case: Case) {
+    let custom = case != Case::Default;
     let server = Server::http(("127.0.0.1", 0)).unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let dir = tempfile::tempdir().unwrap();
@@ -226,11 +268,15 @@ fn archive(custom: bool) {
     if custom {
         let path = home.join("profile.json");
         let mut p: V = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        p["research_mandate"] = json!("Require a net Base WETH/USDC edge of at least 1000 bps.");
+        p["research_mandate"] = json!(if case == Case::Numeric {
+            "Require a net Base WETH/USDC edge of at least 1000 bps."
+        } else {
+            "Do the two net quotes have opposite signs?"
+        });
         fs::write(path, p.to_string()).unwrap();
     }
     let saved_profile = fs::read(home.join("profile.json")).unwrap();
-    let handle = std::thread::spawn(move || fixture(server, custom));
+    let handle = std::thread::spawn(move || fixture(server, case));
     let run = command(
         home,
         &[
@@ -266,24 +312,70 @@ fn archive(custom: bool) {
             .starts_with("ef-b-")
     );
     assert_ne!(card["validator_sandbox"], card["runtime"]["sandbox"]);
+    let team = &card["verification"];
+    assert_eq!(
+        team["status"],
+        if custom { "FAIL" } else { "PASS" },
+        "{team}"
+    );
+    assert_eq!(
+        team["rules"]["status"],
+        if case == Case::Numeric {
+            "FAIL"
+        } else {
+            "PASS"
+        }
+    );
+    let agents = team["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), if case == Case::Comparison { 2 } else { 1 });
+    for (index, agent) in agents.iter().enumerate() {
+        assert_eq!(
+            agent["status"],
+            if index == 1 {
+                "CONTRADICTED"
+            } else {
+                "SUPPORTED"
+            },
+            "{agent}"
+        );
+        let runtime = &agent["runtime"];
+        assert_eq!(runtime["tools"], json!(["read"]));
+        assert_eq!(runtime["agent_runtime"], "openshell-c");
+        assert_ne!(runtime["sandbox"], card["validator_sandbox"]);
+        assert_ne!(runtime["sandbox"], card["runtime"]["sandbox"]);
+        assert_ne!(runtime["sandbox"], team["planner"]["runtime"]["sandbox"]);
+    }
     assert_eq!(card["rejected_by_validator"], custom);
     if custom {
-        let planner = &card["verification_planner"]["runtime"];
+        let planner = &team["planner"]["runtime"];
         assert_eq!(planner["agent_runtime"], "openshell-c");
         assert_eq!(planner["tools"], json!(["read"]));
         assert_ne!(planner["sandbox"], card["validator_sandbox"]);
         assert_ne!(planner["sandbox"], card["runtime"]["sandbox"]);
         assert_eq!(card["model_verdict"], "REVIEW");
         assert_eq!(card["verdict"], "REJECT");
-        assert_eq!(card["mandate_checks"]["status"], "FAIL");
+    }
+    if case == Case::Comparison {
+        assert_eq!(
+            team["planner"]["questions"],
+            json!(["Compare the net signs.", "Check units."])
+        );
+        assert_ne!(
+            agents[0]["runtime"]["sandbox"],
+            agents[1]["runtime"]["sandbox"]
+        );
+        assert!(card["validator_flags"].to_string().contains("conflict"));
+    }
+    if case == Case::Numeric {
+        assert_eq!(team["rules"]["mandate"]["status"], "FAIL");
         assert!(
-            card["mandate_checks"]["results"][0]["observed"]
+            team["rules"]["mandate"]["results"][0]["observed"]
                 .as_f64()
                 .unwrap()
                 > 0.
         );
     } else {
-        assert!(card["mandate_checks"].is_null());
+        assert!(team["rules"]["mandate"].is_null());
     }
     assert_eq!(card["runtime"]["limits_result_seen"], true);
     assert_eq!(card["runtime"]["agent_runtime"], "openshell-b");
@@ -301,7 +393,10 @@ fn archive(custom: bool) {
     assert_eq!(tool["limits"]["review_allowed"], true);
     assert!(!saved.to_string().contains("host-only-marker"));
     let log = fs::read_to_string(home.join("state/audit/broker_meta.jsonl")).unwrap();
-    assert_eq!(log.lines().count(), if custom { 4 } else { 2 });
+    assert_eq!(
+        log.lines().count(),
+        if custom { 4 } else { 2 } + agents.len() * 2
+    );
     for marker in [
         "host-only-marker",
         "edgeforager_review_allowed",

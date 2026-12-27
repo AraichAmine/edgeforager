@@ -40,9 +40,10 @@ test("keep simultaneous public work, mandate checks, validation and study separa
     jobs, collectors: 2, study: true, scans: 2, research: { validating: true },
   }, [{ id: "b", name: "Prices" }]);
   assert.equal(working(groups.collect), "Order books, Base follow-up");
-  assert.equal(working(groups.scan), "Verifier, Price monitor, Historical test");
-  assert.equal(groups.scan.rows[0].detail, undefined);
-  assert.equal(groups.scan.rows[1].detail, "Prices");
+  assert.equal(working(groups.verify), "Rules worker, Historical test");
+  assert.equal(working(groups.scan), "Price monitor");
+  assert.equal(groups.verify.rows[0].detail, undefined);
+  assert.equal(groups.scan.rows[0].detail, "Prices");
   assert.equal(working(groups.study), "Agent 1");
 });
 
@@ -51,8 +52,7 @@ test("an idle watcher is not active and legacy markers do not invent agents", ()
   const idle = swarmGroups({ research }, []);
   assert.ok(Object.values(idle).every(group => !group.rows.length));
   const legacy = swarmGroups({ research, study: true, scans: 1, collecting: true }, []);
-  assert.equal(working(legacy.study), "Study");
-  assert.equal(working(legacy.scan), "Market scan");
+  assert.equal(working(legacy.scan), "Market scan, Study");
   assert.equal(working(legacy.collect), "Public data");
   assert.equal(working(studyRows({ ...turn, agents: 100000 })), "Study");
 });
@@ -80,9 +80,39 @@ test("inconsistent activity records keep the study live without inventing a turn
   }
 });
 
-test("mandate planning runs separately from the analyst and scorer", () => {
-  const activity = { scans: 1, research: {}, jobs: [{kind:"scan", phase:"planning", mandate:"a"}] };
-  const group = swarmGroups(activity, [{id:"a", name:"Stock checks"}]).scan;
-  assert.equal(working(group), "Verification planner");
-  assert.equal(group.rows[0].detail, "Stock checks");
+test("a mandate is counted once through the C planner, B analyst, C worker and C result verifier", () => {
+  vm.runInNewContext(fs.readFileSync(require.resolve("../rust/web/research-status.js"), "utf8"), context);
+  for (const [phase, branch, expected] of [
+    ["planning", "verify", "Verification planner"], ["analyst", "study", "Analyst"],
+    ["verifier", "verify", "Rules worker"], ["reviewing", "verify", "Verification agent"],
+    ["finishing", "scan", "Final checks"],
+  ]) {
+    const activity = { scans: 1, research: {}, jobs: [{kind:"scan", phase, mandate:"a"}] };
+    const groups = swarmGroups(activity, [{id:"a", name:"Stock checks"}]);
+    assert.equal(working(groups[branch]), expected);
+    assert.equal(groups[branch].rows[0].detail, "Stock checks");
+    assert.equal(Object.values(groups).flatMap(g => g.rows).length, 1);
+    assert.equal(context.researchStatus(activity, groups)[2], expected);
+  }
+});
+
+test("C can review a study while an independent mandate is being verified", () => {
+  const jobs = [{...turn, phase:"review", completed:6}, {kind:"scan", phase:"reviewing"}];
+  const groups = swarmGroups({ jobs, scans:1, study:true, research:{} }, []);
+  assert.equal(working(groups.verify), "Verification agent, Reviewer");
+  assert.equal(working(groups.study), "");
+  assert.equal(working(groups.scan), "");
+});
+
+test("one C team includes rules and each assigned agent, counting only the active turn", () => {
+  const job = { kind: "scan", phase: "reviewing", agent: 2, agents: 3, mandate: "a" };
+  const activity = { jobs: [job], scans: 1, research: {} };
+  const groups = swarmGroups(activity, [{id:"a", name:"Stock checks"}]);
+  assert.equal(groups.verify.rows.map(r => r.name + " " + r.state).join(", "),
+    "Rules worker Done, Verification agent 1 Done, Verification agent 2 Working, Verification agent 3 Waiting");
+  assert.equal(working(groups.verify), "Verification agent 2");
+  assert.equal(context.researchStatus(activity, groups)[2], "Verification agent 2");
+  assert.equal(groups.scan.rows.length, 0);
+  job.agents = 100000;
+  assert.equal(swarmGroups(activity, []).verify.rows.length, 1);
 });
