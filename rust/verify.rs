@@ -243,7 +243,7 @@ fn cross_market(manager: &Analyst) -> Result<V> {
         let turn = json!({"text":json!({"snapshot_id":"sample","block":123,"summary":summary,"verdict":"REVIEW"}).to_string()});
         let agents = decisions::verification::review(manager, &input, &turn, |_, _| {})?;
         let report = &agents[0];
-        results.push(json!({"question":question,"answer":summary,"expected":expected,"actual":report["status"],"reason":report["reason"]}));
+        results.push(json!({"question":question,"answer":summary,"expected":expected,"actual":report["status"],"reason":report["reason"],"evidence":report["evidence"]}));
     }
     Ok(json!(results))
 }
@@ -321,7 +321,7 @@ pub fn run(args: VerifyArgs) -> Result<()> {
         ensure!(
             crate::rows(&report["checks"]["results"])
                 .iter()
-                .all(|r| r["actual"] == r["expected"]),
+                .all(|r| r["actual"] == r["expected"] && r["evidence"] == "instruments"),
             "Unexpected cross-market verdict. See verifier_proof.json."
         );
     }
