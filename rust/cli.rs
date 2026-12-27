@@ -87,6 +87,8 @@ enum Cmd {
     ScorePanel(research::ScorePanel),
     /// Validate a Base hypothesis (--offline for host-only replay)
     Validate(research::validation::Args),
+    /// Manage and query the local Point-in-Time market & social data warehouse
+    Warehouse(crate::warehouse::WarehouseArgs),
 }
 #[derive(Args, Default, PartialEq)]
 struct Collection {
@@ -295,6 +297,7 @@ fn shared(command: Cmd) -> Result<()> {
         Cmd::Validate(a) => research::validation::cli(a)?,
         Cmd::Backtest(a) => research::backtest(a)?,
         Cmd::ScorePanel(a) => research::score_panel(a)?,
+        Cmd::Warehouse(a) => crate::warehouse::cli(a)?,
     }
     Ok(())
 }
