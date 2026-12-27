@@ -1,0 +1,50 @@
+name: Bug report
+description: Show how to reproduce a problem in EdgeForager.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing issues](https://github.com/weijianzhg/edgeforager/issues) first. For security or privacy concerns, [report privately](https://github.com/weijianzhg/edgeforager/security/advisories/new).
+
+        This report is public. Use sample data. Remove tokens, private prompts, positions, dashboard URLs, local paths and identifying details. Leave out raw logs.
+  - type: input
+    id: version
+    attributes:
+      label: EdgeForager version or commit
+      description: Run `edgeforager --version` or share the commit you built.
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and environment
+      description: Include your browser for dashboard bugs and the model type if relevant.
+      placeholder: Ubuntu 24.04 ARM64, Chrome, starter watch without a model
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you click or run? Include any setup needed to see the problem.
+      placeholder: |
+        1. Open Mandates and select a paused mandate.
+        2. Open Scan schedule and save a one-minute interval.
+        3. Select Daily without saving again.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include how often it happens. A short error message or a redacted screenshot can help.
+    validations:
+      required: true

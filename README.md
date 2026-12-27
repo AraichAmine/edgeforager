@@ -9,7 +9,16 @@
 
 **EdgeForager is a free, open-source AI market research analyst you run on your own computer.** Choose the markets you follow and the questions you want to investigate. EdgeForager watches for changes, saves the evidence and checks whether the data supports an idea. It has no wallet or signing keys and never places orders.
 
-[Install](#install-and-get-started) · [Documentation](https://tunedtensor.com/edgeforager/docs) · [Native support](#native-support) · [Commands](#commands) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
+[Install](#install-and-get-started) · [Contribute](#contribute) · [Documentation](https://tunedtensor.com/edgeforager/docs) · [Native support](#native-support) · [Commands](#commands) · [Market data sources](docs/sources.md) · [Example reports](docs/reports/README.md) · [FAQ](docs/faq.md) · [Website](https://tunedtensor.com/edgeforager)
+
+<a id="get-involved"></a>
+
+## Contribute
+
+**[Start with the 10-minute contributor quickstart](CONTRIBUTING.md#10-minute-quickstart)** or [pick a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). You can run your first dashboard test with just Node.js or edit the docs right on GitHub.
+
+- [Browse issues that need help](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22), [report a bug or suggest a feature](https://github.com/weijianzhg/edgeforager/issues/new/choose) or [test a model or operating system](docs/compatibility-testing.md).
+- [Share your setup](https://github.com/weijianzhg/edgeforager/discussions/categories/show-and-tell) or [ask a question](https://github.com/weijianzhg/edgeforager/discussions/categories/q-a). Keep private data out of public posts and [report security concerns privately](SECURITY.md).
 
 ## What can I use it for?
 
@@ -156,8 +165,3 @@ For research cards, scheduled scans and Telegram alerts, see the [private analys
 [![The Rust host saves public data from the collector, gives OpenClaw a copy with private instructions, repeats the verifier’s checks and sends results to the local dashboard and optional Telegram alerts.](docs/market-scan.jpg)](docs/market-scan.jpg)
 
 [Installation by environment](docs/getting-started.md) · [Features and dashboard](docs/features.md) · [Architecture](ARCHITECTURE.md) · [Example reports](docs/reports/README.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party terms](CONTRIBUTING.md#third-party-terms)
-
-## Get involved
-
-- [Share your setup](https://github.com/weijianzhg/edgeforager/discussions/categories/show-and-tell) or [ask a question](https://github.com/weijianzhg/edgeforager/discussions/categories/q-a). Keep private dashboard links, credentials and positions out of public posts.
-- [Choose a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or [test a model or operating system](docs/compatibility-testing.md).

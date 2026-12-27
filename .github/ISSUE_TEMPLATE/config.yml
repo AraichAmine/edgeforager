@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security or privacy concern privately
+    url: https://github.com/weijianzhg/edgeforager/security/advisories/new
+    about: Use private reporting if an issue could expose data or affect security.
+  - name: Ask a question
+    url: https://github.com/weijianzhg/edgeforager/discussions/categories/q-a
+    about: Get help with setup, models, research or your first contribution.
