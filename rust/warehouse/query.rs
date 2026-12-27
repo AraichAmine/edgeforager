@@ -132,8 +132,48 @@ fn clamp_before(requested: Option<i64>, ceiling: Option<i64>) -> i64 {
     }
 }
 
+/// Repeat bounded typed queries against the same host-owned slice staged for B.
+/// Neither a shell nor the live warehouse is involved.
+#[cfg(analyst_host)]
+pub(crate) fn replay(path: &std::path::Path, queries: &[Vec<String>]) -> Result<V> {
+    ensure!(
+        (1..=3).contains(&queries.len()),
+        "Unexpected warehouse query count"
+    );
+    let db = super::open_readonly(path)?;
+    let cutoff = slice_cutoff(&db)?.ok_or_else(|| anyhow::anyhow!("Missing slice cutoff"))?;
+    let mut readings = Vec::new();
+    for args in queries {
+        ensure!(
+            args.first().is_some_and(|a| a == "warehouse"),
+            "Invalid warehouse operation"
+        );
+        let parsed = QueryCli::try_parse_from(args)?;
+        match &parsed.cmd {
+            QueryCmd::SocialVelocity {
+                baseline_days,
+                as_of,
+                ..
+            } => ensure!(
+                (1..=180).contains(baseline_days) && *as_of > 0,
+                "Invalid replay window"
+            ),
+            QueryCmd::Compare { instruments, .. } => {
+                ensure!(instruments.len() <= 12, "Too many instruments")
+            }
+            _ => {}
+        }
+        let result = execute(&db, parsed, Some(cutoff))?;
+        readings.push(json!({"operation":args[1],"result":result}));
+    }
+    Ok(json!({"cutoff_ts":cutoff,"readings":readings}))
+}
+
 pub(crate) fn run(db: &Connection, args: &[String], ceiling: Option<i64>) -> Result<V> {
-    let parsed = QueryCli::try_parse_from(args)?;
+    execute(db, QueryCli::try_parse_from(args)?, ceiling)
+}
+
+fn execute(db: &Connection, parsed: QueryCli, ceiling: Option<i64>) -> Result<V> {
     let hard_ceiling = match (ceiling, slice_cutoff(db)?) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),

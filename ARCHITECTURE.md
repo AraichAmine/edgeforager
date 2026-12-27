@@ -66,6 +66,8 @@ The [OpenClaw researcher](rust/analyst.rs) receives the saved data, your private
 
 For local live scans the host prepares a [bounded history](rust/research/history.rs) of earlier evidence. The agent can search prices, screened news, quotes and settled outcomes inside B. Search terms stay in the private environment. Missing data produces a gap in the evidence. No search starts a public request.
 
+For a local live scan the host can also stage a read-only [warehouse slice](rust/warehouse/slice.rs) covering up to 180 days through the observation cutoff. When B makes a direct warehouse query, the host repeats the lookup against its own copy of the same slice. The verification team can then check a historical claim without relying on B’s account of what the query returned. See [warehouse evidence](docs/validation.md#warehouse-evidence).
+
 With a local model, the researcher can ask another OpenClaw agent to check a specific point. For example, would buying a larger amount erase the price difference? Both agents work from the same evidence in B. OpenShell blocks them from contacting the data providers.
 
 **What moves to step 3?** A proposed answer and a reference to the exact data behind it. EdgeForager keeps the researcher’s explanation, strongest objection and suggested next check for the card. It closes the research workspace and supplies its own records to the checker.
@@ -90,7 +92,7 @@ The diagram uses [recorded prices from 5 December 2026](docs/base-calibration.md
 
 ### How OpenShell separates the workspaces
 
-The [launcher](rust/analyst/sandbox.rs) verifies a [policy with no public network destinations](policies/agent.yaml) before staging private data in B or C. Each OpenClaw turn starts with a temporary profile, one provider, no fallback and no host plugins. The researcher can use `read`, `write`, `edit`, `exec` and `process`. The verification planner and historical test designer have only `read`.
+The [launcher](rust/analyst/sandbox.rs) verifies a [policy with no public network destinations](policies/agent.yaml) before staging private data in B or C. Each OpenClaw turn starts with a temporary profile, one provider, no fallback and no host plugins. The researcher can use `read`, `write`, `edit`, `exec` and `process`. The verification planner, verification agents and historical test designer have only `read`.
 
 Staged files start with read-only permissions, but B has a writable workspace and can run shell commands. The host treats its output as untrusted and checks the reported model, provider, session, fallback and tool use. It requests sandbox deletion after use. Deletion alone cannot establish secure erasure.
 

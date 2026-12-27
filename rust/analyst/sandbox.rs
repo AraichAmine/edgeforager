@@ -418,9 +418,12 @@ impl Sandbox {
         if model.spec["region"].is_string() {
             runtime["region"] = model.spec["region"].clone();
         }
-        Ok(
-            json!({"session":session,"text":draft(&raw),"trace":trace.finish(prompt),"returned_utc":returned.to_rfc3339(),"runtime":runtime,"probes":probes}),
-        )
+        let queries = std::mem::take(&mut trace.warehouse);
+        let mut result = json!({"session":session,"text":draft(&raw),"trace":trace.finish(prompt),"returned_utc":returned.to_rfc3339(),"runtime":runtime,"probes":probes});
+        if role == "analyst" && !queries.is_empty() {
+            result["warehouse_queries"] = json!(queries);
+        }
+        Ok(result)
     }
 }
 // Kill a stalled exec on errors and cancellation before disposing the sandbox.

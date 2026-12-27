@@ -16,6 +16,12 @@ The host combines the rules and the agents’ opinions into a single verificatio
 
 A model can misinterpret a claim or share the analyst’s biases. Check the reason and cited evidence section under **Findings → View decision report**. A research card records an assessment of the captured evidence, without guaranteeing a forecast or a trade.
 
+## Warehouse evidence
+
+For local live research, the host recognizes direct `agent-worker tools warehouse` calls. It parses the arguments and repeats the read-only lookup on the original point-in-time slice before disposing of B’s inputs. It never runs a shell command from the analyst or queries the current database as a fallback. C receives the cutoff and the results as historical evidence. The saved tool trace records the operation and hashes, excluding the search terms and raw results.
+
+The host replays up to three direct calls per scan, each up to 1,024 bytes. Keep queries small, for example `series --instrument yahoo-equities:NVDA --limit 20`. A recognized query that cannot be replayed, a warehouse section over 8,000 bytes, or an explicit missing-data action prevents an otherwise supported review. The planner can ask an open question about history before it knows which records exist. This check covers direct warehouse queries, not arbitrary shell scripts or every possible use of past data.
+
 ## Automatic mandate checks
 
 A custom research question triggers an independent OpenClaw planning session in C before the analyst in B starts. This applies to scheduled model-backed research and manual production scans, including archive runs. The planner reads the question and proposes up to 12 checks. It can ask a plain-language question for any topic, use a numerical rule below when it fits, or flag a requirement as unsupported. The team assesses free-form questions directly. They never count as passing calculations. If the proposed price, divergence or net-edge minimum is a positive number missing from the mandate, the host turns that check into a question for an agent. The host freezes the rules, closes that session and gives B its own workspace. After B responds, a fresh C worker and the host independently score the same saved observations.

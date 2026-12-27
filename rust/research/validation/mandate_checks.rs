@@ -16,7 +16,7 @@ Use the following checks only for explicit requirements. Copy exact thresholds a
 {"news":{"symbol":"NVDA","min_sources":2}} distinct direct feeds with distinct headlines naming that stock on the quote day
 {"base_net":{"min_bps":0}} Base WETH/USDC net edge after costs at the selected size
 {"event":{"event_id":"123"}} Polymarket event with fresh two-sided books
-Include {"unsupported":"original_reporting"} when independent reporting is required. Use {"unsupported":"history"} for unavailable history or {"unsupported":"other"} for impossible requirements. Portfolio and eligibility checks run automatically."#;
+Include {"unsupported":"original_reporting"} when independent reporting is required. For historical comparisons ask a question. You cannot infer whether local history is available. Use {"unsupported":"other"} for impossible requirements. Portfolio and eligibility checks run automatically."#;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
