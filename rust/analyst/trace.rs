@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Trace {
+    // Transient query arguments for the host. Never include them in finish().
+    pub(super) warehouse: Vec<Vec<String>>,
     requests: Vec<V>,
     seen: HashSet<String>,
     bytes: usize,
@@ -23,7 +25,7 @@ fn text(v: &V) -> String {
         .join("\n")
 }
 
-fn describe(call: &V, study: bool) -> V {
+fn describe(call: &V, study: bool, warehouse: &mut Vec<Vec<String>>) -> V {
     let f = &call["function"];
     let name = f["name"]
         .as_str()
@@ -61,6 +63,18 @@ fn describe(call: &V, study: bool) -> V {
             item["question_clipped"] = json!(question.chars().count() > 2048);
         }
     } else if let Some(ops) = command.strip_prefix("/sandbox/agent agent-worker tools ") {
+        // Capture direct warehouse calls only. Never forward B's tool output,
+        // invoke a shell or let it supply a database path.
+        if !study && name == "exec" && ops.split_whitespace().next() == Some("warehouse") {
+            item["operations"] = json!(["warehouse"]);
+            let args = (ops.len() <= 1024
+                && !ops.contains([';', '|', '&', '<', '>', '$', '`', '\n', '\r']))
+            .then(|| shlex::split(ops))
+            .flatten()
+            .unwrap_or_default();
+            warehouse.push(args);
+            return item;
+        }
         let allowed = [
             "portfolio_fit",
             "edge_score",
@@ -135,7 +149,7 @@ impl Trace {
                 continue;
             }
             let call = calls.get(id).copied();
-            let mut item = describe(call.unwrap_or(&V::Null), study);
+            let mut item = describe(call.unwrap_or(&V::Null), study, &mut self.warehouse);
             let result = text(&msg["content"]);
             item["call_id"] = json!(id.chars().take(96).collect::<String>());
             item["bytes"] = json!(result.len());
@@ -234,4 +248,55 @@ fn local_history_arguments_and_hits_are_private() {
         json!(["history"])
     );
     assert!(!data.to_string().contains("SECRET"));
+}
+
+#[test]
+fn warehouse_replay_uses_the_frozen_slice_and_never_logs_search_arguments() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let source = dir.path().join("source.sqlite3");
+    let slice = dir.path().join("slice.sqlite3");
+    let db = crate::warehouse::open(&source)?;
+    db.execute_batch(
+        "INSERT INTO instruments VALUES ('ticker:X','stocks','ticker','X','{}',100);
+        INSERT INTO observations(instrument_id,event_ts,seen_ts,snapshot_id,mid) VALUES
+        ('ticker:X',110,120,'old',14), ('ticker:X',115,140,'delayed',99);",
+    )?;
+    crate::warehouse::slice::materialize_slice(&db, &slice, 130, Some(100), None)?;
+    let mut trace = Trace::default();
+    let request = |id: &str, cmd: &str| {
+        json!({"messages":[
+            {"role":"assistant","tool_calls":[{"id":id,"function":{"name":"exec","arguments":json!({"command":format!("/sandbox/agent agent-worker tools warehouse {cmd}")}).to_string()}}]},
+            {"role":"tool","tool_call_id":id,"content":"SECRET claimed price 999"}
+        ]})
+    };
+    let series = request("s", "series --instrument ticker:X --before 999");
+    trace.observe(&series, "lead", false);
+    trace.observe(&series, "lead", false);
+    trace.observe(&request("f", "search 'SECRET search'"), "lead", false);
+    let queries = std::mem::take(&mut trace.warehouse);
+    assert_eq!(queries.len(), 2);
+    assert_eq!(queries[1][2], "SECRET search");
+    let log = trace.finish("test");
+    assert_eq!(
+        log["requests"][0]["tools"][0]["operations"],
+        json!(["warehouse"])
+    );
+    assert!(!log.to_string().contains("SECRET"));
+    let replay = crate::warehouse::query::replay;
+    let evidence = replay(&slice, &queries)?;
+    let prices = &evidence["readings"][0]["result"];
+    assert_eq!(prices["before"], 130);
+    assert_eq!(prices["count"], 1);
+    assert_eq!(prices["rows"][0]["mid"], 14.0);
+    assert!(replay(&source, &queries).is_err());
+    for cmd in [
+        "coverage; cat private",
+        "import file.csv",
+        "social-velocity --list-tag t --as-of 120 --baseline-days 999999",
+    ] {
+        let mut bad = Trace::default();
+        bad.observe(&request("bad", cmd), "lead", false);
+        assert!(replay(&slice, &bad.warehouse).is_err());
+    }
+    Ok(())
 }

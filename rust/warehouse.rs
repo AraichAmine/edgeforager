@@ -28,6 +28,14 @@ use std::{
 
 pub(crate) const SCHEMA_SQL: &str = include_str!("warehouse/schema.sql");
 
+const BASE_PAIR: &str = "base-dex:WETH-USDC";
+
+fn base_mid(calc: &V) -> Option<f64> {
+    ["eth_usd_mid", "spot_mid_usdc"]
+        .iter()
+        .find_map(|key| calc[*key].as_f64().filter(|p| p.is_finite() && *p > 0.))
+}
+
 pub(crate) fn default_path() -> PathBuf {
     state().join("warehouse.sqlite3")
 }

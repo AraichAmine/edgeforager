@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      width="1120" height="1000" viewBox="0 0 1120 1000" role="img" aria-labelledby="title desc">
   <title id="title">How EdgeForager uses OpenClaw and NVIDIA OpenShell</title>
-  <desc id="desc">OpenClaw runs the agents. OpenShell keeps the three workspaces separate. A collects prices and news from data feeds. In B an OpenClaw agent looks for a price difference. In C OpenClaw can design a test for a typed question. A separate program checks the numbers against your rules. EdgeForager verifies the result and saves the scan as a research card on your local dashboard.</desc>
+  <desc id="desc">OpenClaw runs the agents. OpenShell keeps the three workspaces separate. A collects prices and news from data feeds. In B an OpenClaw agent looks for a price difference. In C OpenClaw plans custom checks before analysis and reviews the answer afterward. A separate program checks the numbers against your rules. EdgeForager verifies the result and saves the scan as a research card on your local dashboard.</desc>
   <defs>
     <style>
       text { font-family: "Liberation Sans", Arial, sans-serif; fill: #202143 }
@@ -70,7 +70,7 @@
     <use xlink:href="#agent" transform="translate(73 73) scale(.9)"/>
     <text x="143" y="46" class="name coral">OpenClaw</text>
     <text x="143" y="82" class="copy">Runs the AI agents that explore</text>
-    <text x="143" y="110" class="copy">ideas and design tests.</text>
+    <text x="143" y="110" class="copy">ideas and verify answers.</text>
   </g>
   <g transform="translate(572 93)">
     <rect width="509" height="138" rx="19" fill="#d9f7ed"/>
@@ -164,9 +164,9 @@
     <use xlink:href="#star" transform="translate(-106 82) scale(.7)"/>
     <use xlink:href="#agent" transform="translate(-67 140) scale(1.10)"/>
     <text y="237" class="head">3. Check the idea</text>
-    <text y="272" class="copy">For questions you type,</text>
-    <text y="298" class="copy">OpenClaw designs the test.</text>
-    <text y="324" class="copy">A program checks the math.</text>
+    <text y="272" class="copy">The verification team</text>
+    <text y="298" class="copy">checks the math and</text>
+    <text y="324" class="copy">reviews the answer.</text>
   </g>
 
   <text x="375" y="505" class="center" style="font-size:17px;font-weight:bold;fill:#565294">Data</text>

@@ -20,6 +20,7 @@ chrono = "0.4"
 sha2 = "0.10"
 hex = "0.4"
 regex = "1"
+shlex = "2"
 tempfile = "3"
 clap = {version="4",features=["derive"]}
 num-bigint = "0.4"

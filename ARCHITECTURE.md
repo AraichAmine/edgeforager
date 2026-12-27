@@ -1,12 +1,29 @@
 # How EdgeForager checks an idea
 
-**OpenClaw runs the AI agents.** One agent investigates your question. It can ask a helper to look for mistakes. If you type a question directly into Validation, a different OpenClaw agent turns it into a test.
+**OpenClaw runs the AI agents.** B investigates your mandate. The verification team in C combines rule checks and OpenClaw reviews in one result for every model-backed production scan, across markets and verdicts. The host makes the final decision.
 
 **NVIDIA OpenShell keeps the work separate.** It gives each step its own workspace and limits which files and websites it can reach. EdgeForager moves information between the workspaces and checks the answers.
 
-[![OpenShell A collects data. In B an OpenClaw agent explores the idea. In C OpenClaw can design a test for a typed question and a separate program checks the numbers. Scan results appear as research cards on the dashboard.](docs/architecture.png)](docs/architecture.svg)
+[![OpenShell A collects data. In B an OpenClaw agent explores the idea. In C the verification team checks the numbers and reviews the answer. Scan results appear as research cards on the dashboard.](docs/architecture.png)](docs/architecture.svg)
 
 [Choose data feeds](docs/operations.md#choose-what-to-collect) · [Try validation](docs/validation.md) · [Run the checks](docs/operations.md#integration-tests)
+
+## From mandate to finding
+
+Suppose you ask “Which gained more, NVDA or MSFT?” You approve both symbols, a quote feed and a schedule. Imagine the snapshot shows NVDA up 4% and MSFT up 1%, but the analyst reverses them. Here is what changes for a custom research scan.
+
+| Step | Before the verification team | With the verification team |
+|---|---|---|
+| You and the host | Save the question, public inputs, schedule and limits. Run now or wait for a scheduled scan. | Same controls. Choosing how to verify an answer never changes collection. |
+| OpenShell A | Collect approved public inputs and record a timestamped snapshot. | Same snapshot. The host checks coverage and prepares private limits. |
+| OpenShell C before analysis | No automatic test plan for the question. | A read-only planner sees just the mandate and a request ID. The host freezes the comparison question before B starts. |
+| OpenShell B | An analyst and optional helper use private context and the saved data to propose an answer with a citation. | Same task. B cannot edit the verification plan. |
+| OpenShell C after analysis | A worker checks the citation, eligibility, limits and applicable history. The reversed names in prose can go unnoticed. | The worker also scores any measurable mandate rules. OpenClaw agents compare the answer to the evidence and can flag the reversal as contradicted. |
+| Host and Findings | Repeat the calculations, apply final checks and save a decision report. | Also enforce the team’s result. A contradicted proposal for review becomes a rejection. Open the report to inspect the plan, measurements and reason. |
+
+**Activity → Agent map** shows host work such as scan setup, price monitoring and final checks in the Research desk above A, B and C. The map shows the verification planner, rules worker and individual verification agents under OpenShell C as each runs. The default research question skips planning. Price monitors and provider-only jobs have no analyst answer to review.
+
+[See the Activity map during a simulated NVDA vs SPY verification](docs/screenshots/verifier-map.png)
 
 ## 1. Collect the data in OpenShell A
 
@@ -37,11 +54,19 @@ A [public scheduler](rust/scan/schedule.rs) hands off each new snapshot without 
 
 **What moves to step 2?** A copy of the data as it appeared at the time, including sources and any missing information. EdgeForager saves that copy so later changes to a news story cannot rewrite what the agent saw.
 
+### Before the analyst starts
+
+For each model-backed production scan with a custom question, the [verification planner](rust/research/validation/mandate_checks.rs) opens a disposable C session. It receives the question and a fresh request ID. It has only the read tool. It sees no snapshot, portfolio file, prior decisions or analyst answer. The host validates and freezes a mix of plain-language questions and supported numerical rules before B starts. Only the host selects measurements from the snapshot. The planner cannot add feeds or change the schedule.
+
+The team uses the scan’s selected model route, including Bedrock when explicitly enabled. Separate sessions can share model biases. Each production result adds one to three agent turns and each custom scan also adds a planning turn. Both can increase latency and hosted inference charges.
+
 ## 2. Explore the idea in OpenShell B
 
 The [OpenClaw researcher](rust/analyst.rs) receives the saved data, your private question and your limits. [EdgeForager](rust/scan.rs) calculates costs and checks whether the amount fits your budget. The agent can compare the prices and look at what happened to similar ideas in the past.
 
 For local live scans the host prepares a [bounded history](rust/research/history.rs) of earlier evidence. The agent can search prices, screened news, quotes and settled outcomes inside B. Search terms stay in the private environment. Missing data produces a gap in the evidence. No search starts a public request.
+
+For a local live scan the host can also stage a read-only [warehouse slice](rust/warehouse/slice.rs) covering up to 180 days through the observation cutoff. When B makes a direct warehouse query, the host repeats the lookup against its own copy of the same slice. The verification team can then check a historical claim without relying on B’s account of what the query returned. See [warehouse evidence](docs/validation.md#warehouse-evidence).
 
 With a local model, the researcher can ask another OpenClaw agent to check a specific point. For example, would buying a larger amount erase the price difference? Both agents work from the same evidence in B. OpenShell blocks them from contacting the data providers.
 
@@ -49,9 +74,11 @@ With a local model, the researcher can ask another OpenClaw agent to check a spe
 
 ## 3. Check the idea in OpenShell C
 
-If you select **Use a question instead** in a finding’s historical test and enter a question, an [OpenClaw agent](rust/analyst.rs) in C turns it into a test. For “Did the price gap last a minute?”, it specifies which prices to compare, how much to buy and how long to wait. It cannot see the prices reserved for scoring. EdgeForager saves the test and closes that workspace.
+**One verification team.** The [team](rust/decisions/verification.rs) combines the rules worker’s calculations with evidence reviews. One OpenClaw agent checks simple answers. For multiple open questions, up to three agents take turns in fresh read-only sessions. The host distributes all questions among them. Each sees the original mandate, its assigned questions, B’s proposed verdict and explanation, and the same selection of observations and scores. Agents cannot read each other’s opinions. A failed rule or a contradiction blocks review, as does missing support. A supported rejection stays a rejection.
 
-Scans and saved rules already have a test, so they skip the design step. In every case, a [separate program](rust/research/validation.rs) in a fresh OpenShell C workspace checks the original evidence against your rules. The agent cannot grade its own idea.
+**Optional historical study.** If you select **Use a question instead** in a finding’s historical test and enter a question, an [OpenClaw agent](rust/analyst.rs) in C turns it into a test. For “Did the price gap last a minute?”, it specifies which prices to compare, how much to buy and how long to wait. It cannot see the prices reserved for scoring. EdgeForager saves the test and closes that workspace.
+
+Saved historical rules skip design. For a custom scan the host supplies the already frozen tests, selected observations, proposed verdict and citations to a [separate program](rust/research/validation.rs) in a fresh C workspace. This worker also checks the existing portfolio, edge and evidence requirements. The host recomputes the full worker result and requires agreement. See [automatic mandate checks](docs/validation.md#automatic-mandate-checks) for scope and examples.
 
 For eligible price gaps on Base, the program also checks earlier examples. It compares the same exchanges and amount one minute later and accounts for fees and other costs. If there are too few examples, the result says **insufficient evidence**. [See the recorded examples](docs/validation.md#what-the-recorded-data-showed).
 
@@ -65,7 +92,7 @@ The diagram uses [recorded prices from 5 December 2026](docs/base-calibration.md
 
 ### How OpenShell separates the workspaces
 
-The [launcher](rust/analyst/sandbox.rs) verifies a [policy with no public network destinations](policies/agent.yaml) before staging private data in B or C. Each OpenClaw turn starts with a temporary profile, one provider, no fallback and no host plugins. The researcher can use `read`, `write`, `edit`, `exec` and `process`. The test designer has only `read`.
+The [launcher](rust/analyst/sandbox.rs) verifies a [policy with no public network destinations](policies/agent.yaml) before staging private data in B or C. Each OpenClaw turn starts with a temporary profile, one provider, no fallback and no host plugins. The researcher can use `read`, `write`, `edit`, `exec` and `process`. The verification planner, verification agents and historical test designer have only `read`.
 
 Staged files start with read-only permissions, but B has a writable workspace and can run shell commands. The host treats its output as untrusted and checks the reported model, provider, session, fallback and tool use. It requests sandbox deletion after use. Deletion alone cannot establish secure erasure.
 

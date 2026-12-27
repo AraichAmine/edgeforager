@@ -14,13 +14,9 @@ function researchStatus(activity, groups) {
     return ["pending", "Pausing", "Finishing current work"];
   if (validating) return ["running", "Running", "Testing an idea"];
   if (scans && study) return ["running", "Running", "Scan and study"];
-  if (scans) {
-    const stage = scans === 1 && groups?.scan.rows[0]?.name;
-    return ["running", "Running", stage || "Analysing a scan"];
-  }
-  if (study) {
-    const actor = groups?.study.rows.find(row => row.state === "Working")?.name;
-    return ["running", "Running", actor || "Studying history"];
+  if (scans || study) {
+    const role = groups && [...groups.scan.rows, ...groups.study.rows, ...groups.verify.rows].find(row => row.state === "Working");
+    return ["running", "Running", (scans > 1 ? null : role?.name) || (scans ? "Analysing a scan" : "Studying history")];
   }
   if (collecting) return ["running", "Running", "Collecting data"];
   if (mode === "stopped") return ["off", "Stopped", "Research off"];

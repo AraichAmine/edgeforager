@@ -344,8 +344,12 @@ impl Sandbox {
                     let actor = frame.strip_prefix("chat:").unwrap_or(&session);
                     ensure!(Uuid::parse_str(actor).is_ok(), "Invalid session label");
                     ensure!(completed < 32, "Exceeded OpenShell request budget");
-                    let chat: V = serde_json::from_slice(&body)?;
+                    let mut chat: V = serde_json::from_slice(&body)?;
                     limits |= check_chat(&chat)?;
+                    // Use greedy decoding for structured verification on managed local models.
+                    if role == "validator" && model.spec["backend"] == "llama-server" {
+                        chat["temperature"] = json!(0);
+                    }
                     trace.observe(&chat, actor, role == "research");
                     if verify && completed == 0 {
                         probes["analyst"] = self.process()?;
@@ -414,9 +418,12 @@ impl Sandbox {
         if model.spec["region"].is_string() {
             runtime["region"] = model.spec["region"].clone();
         }
-        Ok(
-            json!({"session":session,"text":draft(&raw),"trace":trace.finish(prompt),"returned_utc":returned.to_rfc3339(),"runtime":runtime,"probes":probes}),
-        )
+        let queries = std::mem::take(&mut trace.warehouse);
+        let mut result = json!({"session":session,"text":draft(&raw),"trace":trace.finish(prompt),"returned_utc":returned.to_rfc3339(),"runtime":runtime,"probes":probes});
+        if role == "analyst" && !queries.is_empty() {
+            result["warehouse_queries"] = json!(queries);
+        }
+        Ok(result)
     }
 }
 // Kill a stalled exec on errors and cancellation before disposing the sandbox.

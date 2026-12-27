@@ -553,7 +553,7 @@ fn recent_date(d: &V, days: i64, ref_now: i64) -> bool {
         .is_some_and(|t| (0..=days).contains(&(capture.date_naive() - t).num_days()))
 }
 
-fn news_items(b: &V) -> impl Iterator<Item = &V> {
+pub(crate) fn news_items(b: &V) -> impl Iterator<Item = &V> {
     b["social_feed"]["posts"]
         .as_array()
         .into_iter()

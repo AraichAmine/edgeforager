@@ -1,16 +1,48 @@
 # Independent validation
 
-## Before and after
+[Before and after a mandate scan](../ARCHITECTURE.md#from-mandate-to-finding) · [Current diagram](architecture.svg) · [Trust boundaries](../ARCHITECTURE.md)
 
-| Step | Previously | With independent validation |
-|---|---|---|
-| A · Data feeds | Fetch approved feeds and archive both Base sizes | Unchanged. No validation questions or thresholds enter the plan. |
-| B · Research | OpenClaw proposed a card and its guest checked the final draft. The host repeated the check. | B proposes a card or a bounded study idea. It can preview limits but has no authority over the final checks. |
-| C · Validation | Historical studies could request a host replay. There was no separate validation workspace. | A clean offline worker checks every scan. A local OpenClaw agent can design a test from a question in a separate, disposable C session. Only the clean worker sees the reserved quotes. |
-| Host · Decision | Eligibility checks, portfolio limits and an extra live Base quote | The host recomputes C's answer. A live dedicated Base review also requires a passing historical test. The host saves a research card in Findings on the local dashboard. |
-| Feedback | Individual paper settlements | Also record cumulative 1, 7 and 30 day results on new signals for each frozen test. |
+## One verification team across markets
 
-[Previous design](https://github.com/weijianzhg/edgeforager/blob/1766f7d/docs/architecture.svg) · [Current diagram](architecture.svg) · [Trust boundaries](../ARCHITECTURE.md)
+Every model-backed production scan runs the rules worker and read-only OpenClaw agents in C, including the default question, manual archive runs and negative answers. Each agent compares the original mandate, any frozen questions and the analyst’s answer with a host-prepared selection of saved observations and scores. No new market requests are made. Each evidence section over 8,000 bytes is omitted and named in the report. Agents cannot inspect the full private profile, change collection or place orders.
+
+| Individual opinion | Effect on an otherwise eligible proposal for review |
+|---|---|
+| Supported | Existing checks still apply. A supported rejection remains a rejection. |
+| Contradicted | Reject the proposal. For example, the answer reverses the relative returns of two stocks. |
+| Insufficient evidence | Withhold review. For example, a current probability cannot establish an hourly change without an earlier observation. Invalid replies also withhold review. |
+
+The host combines the rules and the agents’ opinions into a single verification result. One agent covers a simple mandate, including a purely numerical one. Multiple free-form questions are divided among up to three sequential agents. Every required reviewer must support the answer for an otherwise eligible review to proceed. One contradiction or failed rule is enough to block it. Missing support cannot be outvoted. The team can support a correct rejection, so its result and the host’s final decision are shown separately.
+
+A model can misinterpret a claim or share the analyst’s biases. Check the reason and cited evidence section under **Findings → View decision report**. A research card records an assessment of the captured evidence, without guaranteeing a forecast or a trade.
+
+## Warehouse evidence
+
+For local live research, the host recognizes direct `agent-worker tools warehouse` calls. It parses the arguments and repeats the read-only lookup on the original point-in-time slice before disposing of B’s inputs. It never runs a shell command from the analyst or queries the current database as a fallback. C receives the cutoff and the results as historical evidence. The saved tool trace records the operation and hashes, excluding the search terms and raw results.
+
+The host replays up to three direct calls per scan, each up to 1,024 bytes. Keep queries small, for example `series --instrument equities-public:NVDA --limit 10`. A recognized query that cannot be replayed, a warehouse section over 8,000 bytes, or an explicit missing-data action prevents an otherwise supported review. The planner can ask an open question about history before it knows which records exist. This check covers direct warehouse queries, not arbitrary shell scripts or every possible use of past data.
+
+For Base, `series --instrument base-dex:WETH-USDC --limit 5` shows the midpoint, block and quoted net USDC after modeled gas for each size and route. Older observations with an empty midpoint can recover the price from the saved calculation without changing the original record. These are historical quotes, not fills.
+
+## Automatic mandate checks
+
+A custom research question triggers an independent OpenClaw planning session in C before the analyst in B starts. This applies to scheduled model-backed research and manual production scans, including archive runs. The planner reads the question and proposes up to 12 checks. It can ask a plain-language question for any topic, use a numerical rule below when it fits, or flag a requirement as unsupported. The team assesses free-form questions directly. They never count as passing calculations. If the proposed price, divergence or net-edge minimum is a positive number missing from the mandate, the host turns that check into a question for an agent. The host freezes the rules, closes that session and gives B its own workspace. After B responds, a fresh C worker and the host independently score the same saved observations.
+
+For example, write “Compare NVDA to the SPY benchmark. Require at least 1.5 percentage points of divergence and two distinct news sources.” Open **Findings → View decision report** to inspect the frozen rules, measured values, planner session and final decision. A 2% move against 0.5% clears the divergence test. One qualifying feed leaves the source requirement unresolved.
+
+| Check | Evidence required |
+|---|---|
+| Price move | A positive price no more than an hour old and an absolute percentage move meeting the minimum. |
+| Benchmark difference | Fresh USD returns for the named stock and SPY, QQQ, DIA or IWM on the same UTC day, at most five minutes apart. The threshold is in absolute percentage points. |
+| News coverage | Direct feed hosts with distinct screened headlines naming the stock, published on the quote’s UTC day by quote time and seen by capture. Shared titles, aggregators and undated items cannot supply extra confirmations. |
+| Base net edge | Recompute the best WETH/USDC route at the selected size from the raw quotes. Require positive net basis points after modeled costs and the specified minimum. |
+| Polymarket books | Match the event ID and require fresh two-sided books for both outcomes of each captured market. |
+
+A failed measured threshold vetoes a proposed `REVIEW`. Missing observations, unsupported conditions and invalid plans block a review with `INSUFFICIENT_EVIDENCE`. An infrastructure failure stops the scan. The planner cannot promote a rejection, waive existing checks, fetch extra data, change a schedule or send an alert. A dedicated live Base review still needs the historical test below.
+
+Different feeds may repeat one story. When the mandate asks for independent reporting, the team records that headline metadata cannot prove it. The host also checks for explicit independence language and common source counts for a single stock. Other natural-language conditions can be missed or misinterpreted. Check the recorded rules before relying on the result. A pass applies only to those tests. It does not establish causation or verify every sentence in B’s explanation.
+
+The extra session uses the same selected model route as B and can increase runtime and hosted usage. The local card records the plan hash, session metadata, structured rules and measurements. The public collector receives no new private fields. The default general question, diagnostics and price-only or provider-only jobs do not start this planner.
 
 ## Ask a question or reuse a proposal
 

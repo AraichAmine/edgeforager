@@ -253,13 +253,30 @@ pub fn examine(
     }
     let (recall, outcomes) = decisions::scan_recall(bundle, strategy, &private)?;
     let input = json!({"bundle":bundle,"profile":private,"fit":fit,"alpha_metrics":alpha,"edge_rules":rules,"oms_context":oms,"recall":recall,"prior_outcomes":outcomes,"verification":verify});
+    // Freeze the independent plan before B sees the snapshot. Keep it out of B's inputs.
+    let verification = if !verify && !crate::evidence::generic(q) {
+        scan.phase(ScanPhase::Planning);
+        Some(research::validation::mandate_checks::prepare(
+            manager, q, &input,
+        )?)
+    } else {
+        None
+    };
     let scored = chrono::Utc::now();
     scan.phase(ScanPhase::Analyst);
     let mut turn = manager.analyze(&input, live_decision, probe, scan.active.as_mut())?;
     turn["trace"]["scored_utc"] = json!(scored.to_rfc3339());
     turn["trace"]["returned_utc"] = turn["returned_utc"].take();
     scan.phase(ScanPhase::Verifier);
-    research::validation::check_scan(&input, &mut turn)?;
+    research::validation::check_scan(&input, &mut turn, verification)?;
+    turn["checks_utc"] = json!(chrono::Utc::now().to_rfc3339());
+    if !verify {
+        turn["agents"] =
+            decisions::verification::review(manager, &input, &turn, |agent, agents| {
+                scan.phase(ScanPhase::Reviewing { agent, agents });
+            })?;
+    }
+    scan.phase(ScanPhase::Finishing);
     let card = decisions::validate(&input, &turn, strategy)?;
     Ok(json!({"card":card,"probes":turn["probes"],"rules":rules}))
 }
@@ -299,7 +316,6 @@ fn cycle(
             .unwrap_or_default();
     }
     let result = examine(&b, scan, strategy, manager, live_decision, false)?;
-    scan.phase(ScanPhase::Finishing);
     let later = if dex {
         feed.and_then(|f| f.confirmation(&result["card"]))
     } else {
@@ -515,7 +531,7 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
         "No instruments returned"
     } else if msg.contains("context window exceeded") {
         "Model context exceeded"
-    } else if msg == analyst::TEMPERATURE_LIMIT {
+    } else if err.root_cause().to_string() == analyst::TEMPERATURE_LIMIT {
         analyst::TEMPERATURE_LIMIT
     } else if msg.contains("timed out") {
         "Timeout"
@@ -565,7 +581,9 @@ fn watcher_checks_cooling_and_reports_thermal_stops() {
     sample["thermal_temperature_c"] = json!(70);
     assert!(!has_headroom(&sample));
     assert!(has_headroom(&json!({"dgx_spark":false})));
-    let row = json!({"error":analyst::TEMPERATURE_LIMIT});
+    let err = anyhow::anyhow!(analyst::TEMPERATURE_LIMIT)
+        .context("OpenShell C result verification failed");
+    let row = failure(1, &err, true);
     assert_eq!(attempt_status(&row, true), "Temperature limit reached");
     assert_eq!(attempt_status(&row, false), "Collection failed");
     assert_eq!(

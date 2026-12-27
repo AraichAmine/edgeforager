@@ -1,4 +1,4 @@
-//! Entrypoint for the guest binary in B. Never load host configuration here.
+//! Entrypoint for the guest binary in B and C. Never load host configuration here.
 use super::*;
 use tiny_http::{Header, Method, Response, Server};
 const HELPER_FILE: &str = "/tmp/edgeforager-helper.json";
@@ -55,7 +55,7 @@ fn invoke(state: &Path, config: &V, session: &str, prompt: &str, timeout: u64) -
         .into_iter()
         .find(|s| reason.contains(s))
         .unwrap_or("agent error");
-        bail!("OpenClaw failed in B ({class}, {})", out.status)
+        bail!("OpenClaw guest failed ({class}, {})", out.status)
     }
     Ok(serde_json::from_slice(&out.stdout)?)
 }
@@ -354,7 +354,7 @@ fn compact_supplement(sup: &V) -> V {
 // Large token identifiers and duplicated depth dominate the combined tool
 // response. Keep market identity, outcome, prices and timestamps in the
 // overview. Full records remain in the read-only snapshot.
-fn overview_instruments(snap: &V) -> V {
+pub(crate) fn overview_instruments(snap: &V) -> V {
     let mut rows = snap["instruments"].clone();
     for row in rows.as_array_mut().into_iter().flatten() {
         if row["asset_class"] == "prediction-markets"

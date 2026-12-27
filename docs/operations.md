@@ -297,6 +297,7 @@ Run `cargo test --locked --all-targets` for ordinary tests. The [loopback integr
 
 | Command | What it exercises |
 |---|---|
+| `./edgeforager verify --suite verifier` | Real OpenClaw sessions in C using local Inkling 2 Mini and four synthetic answers across stocks, metals and prediction markets. Checks support, contradiction and missing evidence in isolation from collection and analysis. |
 | `./edgeforager verify --suite m1` | Paired public Base requests, two private sizes, Inkling 2 Mini verdicts, sandbox probes and managed model shutdown |
 | `./edgeforager verify --suite m1 --test-model-switch` | Also starts and stops Nemotron 3.5 Lightning |
 | `./edgeforager verify --suite m2` | Live collection, OpenShell denials, hostile text, Decision 8B triage and Inkling 2 Mini validation |

@@ -69,10 +69,36 @@ fn request(host: &str, path: &str, body: Option<String>) -> Vec<u8> {
 pub fn base_request(block: Option<u64>) -> Vec<u8> {
     request(BASE, "/", Some(base::body(block)))
 }
+// A fresh sandbox can see a temporary resolver failure. Retry DNS only,
+// before opening a socket, with the original connection deadline.
+fn resolve_feed<T>(
+    deadline: std::time::Instant,
+    mut lookup: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let delay = Duration::from_millis(200);
+    let err = match lookup() {
+        Ok(addrs) => return Ok(addrs),
+        Err(err) => err,
+    };
+    // Linux getaddrinfo's EAI_AGAIN has no distinct std::io::ErrorKind.
+    if !err
+        .to_string()
+        .contains("Temporary failure in name resolution")
+        || deadline.saturating_duration_since(std::time::Instant::now()) <= delay
+    {
+        return Err(err);
+    }
+    std::thread::sleep(delay);
+    if std::time::Instant::now() >= deadline {
+        return Err(err);
+    }
+    lookup()
+}
+
 fn connect_with_timeout(host: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
     let deadline = std::time::Instant::now() + timeout;
     let mut last_err = None;
-    for addr in (host, port).to_socket_addrs()? {
+    for addr in resolve_feed(deadline, || (host, port).to_socket_addrs())? {
         let remaining = deadline.saturating_duration_since(std::time::Instant::now());
         if remaining.is_zero() {
             break;
@@ -734,6 +760,32 @@ pub fn worker(p: &Plan, id: &str, spot_only: bool) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_temporary_dns_failures_retry_once_with_time_remaining() {
+        use std::{io::Error, time::Instant};
+        let temporary =
+            "failed to lookup address information: Temporary failure in name resolution";
+        let deadline = || Instant::now() + Duration::from_secs(10);
+        let mut answers = [Err(Error::other(temporary)), Ok(42)].into_iter();
+        assert_eq!(
+            resolve_feed(deadline(), || answers.next().unwrap()).unwrap(),
+            42
+        );
+        for (end, message, expected) in [
+            (deadline(), temporary, 2),
+            (Instant::now(), temporary, 1),
+            (deadline(), "Name or service not known", 1),
+        ] {
+            let mut attempts = 0;
+            let result = resolve_feed::<()>(end, || {
+                attempts += 1;
+                Err(Error::other(message))
+            });
+            assert_eq!(result.unwrap_err().to_string(), message);
+            assert_eq!(attempts, expected);
+        }
+    }
+
     #[test]
     fn use_session_close_not_start_of_chart() {
         let mut v = json!({"chart":{"result":[{"timestamp":[100,86500,172900],

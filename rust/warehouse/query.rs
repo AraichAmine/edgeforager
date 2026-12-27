@@ -132,8 +132,48 @@ fn clamp_before(requested: Option<i64>, ceiling: Option<i64>) -> i64 {
     }
 }
 
+/// Repeat bounded typed queries against the same host-owned slice staged for B.
+/// Neither a shell nor the live warehouse is involved.
+#[cfg(analyst_host)]
+pub(crate) fn replay(path: &std::path::Path, queries: &[Vec<String>]) -> Result<V> {
+    ensure!(
+        (1..=3).contains(&queries.len()),
+        "Unexpected warehouse query count"
+    );
+    let db = super::open_readonly(path)?;
+    let cutoff = slice_cutoff(&db)?.ok_or_else(|| anyhow::anyhow!("Missing slice cutoff"))?;
+    let mut readings = Vec::new();
+    for args in queries {
+        ensure!(
+            args.first().is_some_and(|a| a == "warehouse"),
+            "Invalid warehouse operation"
+        );
+        let parsed = QueryCli::try_parse_from(args)?;
+        match &parsed.cmd {
+            QueryCmd::SocialVelocity {
+                baseline_days,
+                as_of,
+                ..
+            } => ensure!(
+                (1..=180).contains(baseline_days) && *as_of > 0,
+                "Invalid replay window"
+            ),
+            QueryCmd::Compare { instruments, .. } => {
+                ensure!(instruments.len() <= 12, "Too many instruments")
+            }
+            _ => {}
+        }
+        let result = execute(&db, parsed, Some(cutoff))?;
+        readings.push(json!({"operation":args[1],"result":result}));
+    }
+    Ok(json!({"cutoff_ts":cutoff,"readings":readings}))
+}
+
 pub(crate) fn run(db: &Connection, args: &[String], ceiling: Option<i64>) -> Result<V> {
-    let parsed = QueryCli::try_parse_from(args)?;
+    execute(db, QueryCli::try_parse_from(args)?, ceiling)
+}
+
+fn execute(db: &Connection, parsed: QueryCli, ceiling: Option<i64>) -> Result<V> {
     let hard_ceiling = match (ceiling, slice_cutoff(db)?) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
@@ -290,9 +330,15 @@ fn coverage(db: &Connection, ceiling: Option<i64>) -> Result<V> {
     }))
 }
 
+// Older Base captures stored the calculation but left the normalized mid empty.
+// Recover it at read time so existing point-in-time slices stay immutable.
+fn saved_base(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<V> {
+    Ok(serde_json::from_str(&row.get::<_, String>(column)?).unwrap_or_default())
+}
+
 fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32) -> Result<V> {
     let mut stmt = db.prepare(
-        "SELECT event_ts, seen_ts, mid, bid, ask, volume_24h, snapshot_id
+        "SELECT event_ts, seen_ts, mid, bid, ask, volume_24h, snapshot_id, extra_json
          FROM observations
          WHERE instrument_id = ?1 AND seen_ts >= ?2 AND seen_ts <= ?3
          ORDER BY event_ts DESC, seen_ts DESC
@@ -300,7 +346,7 @@ fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32
     )?;
     let mut rows = Vec::new();
     for r in stmt.query_map(params![instrument, since, before, limit], |row| {
-        Ok(json!({
+        let mut point = json!({
             "event_ts": row.get::<_, i64>(0)?,
             "seen_ts": row.get::<_, i64>(1)?,
             "mid": row.get::<_, Option<f64>>(2)?,
@@ -308,7 +354,23 @@ fn series(db: &Connection, instrument: &str, since: i64, before: i64, limit: u32
             "ask": row.get::<_, Option<f64>>(4)?,
             "volume_24h": row.get::<_, Option<f64>>(5)?,
             "snapshot_id": row.get::<_, String>(6)?,
-        }))
+        });
+        if instrument == super::BASE_PAIR {
+            let extra = saved_base(row, 7)?;
+            let calc = &extra["calc"];
+            if point["mid"].is_null() {
+                point["mid"] = json!(super::base_mid(calc));
+            }
+            // A spot midpoint is not a sized quote. Preserve the route and
+            // after-gas amounts without forwarding arbitrary snapshot fields.
+            point["block"] = json!(extra["block"].as_u64());
+            for size in ["0.07", "0.70"] {
+                let leg = &calc["sizes"][size];
+                point["sizes"][size] = json!({"net_usdc":leg["net_usdc"].as_f64(),
+                    "buy_pool":leg["buy_pool"].as_str(),"sell_pool":leg["sell_pool"].as_str()});
+            }
+        }
+        Ok(point)
     })? {
         rows.push(r?);
     }
@@ -720,15 +782,20 @@ fn round2(x: f64) -> f64 {
 
 fn load_series(db: &Connection, inst: &str, since: i64, before: i64) -> Result<Vec<(i64, f64)>> {
     let mut stmt = db.prepare(
-        "SELECT event_ts, mid FROM observations
-         WHERE instrument_id = ?1 AND seen_ts >= ?2 AND seen_ts <= ?3 AND mid IS NOT NULL
+        "SELECT event_ts, mid, CASE WHEN mid IS NULL THEN extra_json END FROM observations
+         WHERE instrument_id = ?1 AND seen_ts >= ?2 AND seen_ts <= ?3 AND (mid IS NOT NULL OR instrument_id = ?4)
          ORDER BY event_ts ASC",
     )?;
     let mut out = Vec::new();
-    for r in stmt.query_map(params![inst, since, before], |row| {
-        Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?))
-    })? {
-        out.push(r?);
+    let mut rows = stmt.query(params![inst, since, before, super::BASE_PAIR])?;
+    while let Some(row) = rows.next()? {
+        let price = match row.get::<_, Option<f64>>(1)? {
+            Some(p) => Some(p),
+            None => super::base_mid(&saved_base(row, 2)?["calc"]),
+        };
+        if let Some(price) = price {
+            out.push((row.get(0)?, price));
+        }
     }
     Ok(out)
 }

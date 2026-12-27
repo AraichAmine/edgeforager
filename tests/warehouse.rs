@@ -408,3 +408,57 @@ fn warehouse_documents_jsonl_and_cross_asset_compare_work_offline() {
     assert_eq!(first["observations"], 1);
     assert_eq!(second["observations"], 0);
 }
+
+#[test]
+fn base_series_and_comparisons_recover_previously_missing_midpoints() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let id = "base-dex:WETH-USDC";
+    let snapshot = home.join("snapshot.json");
+    for (block, field, price) in [(1, "eth_usd_mid", 1500.), (2, "spot_mid_usdc", 1515.)] {
+        let bundle = json!({"asset_class":"crypto","snapshot_id":format!("base-{block}"),
+            "block":block,"raw_quotes":{"b":block,"t":block},
+            "deterministic_calc":{(field):price,"unused":"NOT_IN_SERIES","sizes":{
+                "0.07":{"net_usdc":0.1,"buy_pool":"P1","sell_pool":"U5"},
+                "0.70":{"net_usdc":-0.2,"buy_pool":"P1","sell_pool":"U5"}}}});
+        fs::write(&snapshot, bundle.to_string()).unwrap();
+        run_cli(
+            home,
+            &[
+                "warehouse",
+                "import",
+                snapshot.to_str().unwrap(),
+                "--format",
+                "snapshot-json",
+            ],
+        );
+    }
+    let db = rusqlite::Connection::open(home.join("state/warehouse.sqlite3")).unwrap();
+    let stored = || {
+        db.query_row(
+            "SELECT mid FROM observations WHERE snapshot_id='base-1'",
+            [],
+            |r| r.get::<_, Option<f64>>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(stored(), Some(1500.));
+    db.execute(
+        "UPDATE observations SET mid=NULL WHERE snapshot_id='base-1'",
+        [],
+    )
+    .unwrap();
+    let series = run_cli(home, &["warehouse", "query", "series", "--instrument", id]);
+    let row = &series["rows"][0];
+    assert_eq!(row["mid"], 1500.);
+    assert_eq!(row["block"], 1);
+    assert_eq!(row["sizes"]["0.07"]["net_usdc"], 0.1);
+    assert_eq!(row["sizes"]["0.70"]["net_usdc"], -0.2);
+    assert!(!series.to_string().contains("NOT_IN_SERIES"));
+    let comparison = run_cli(
+        home,
+        &["warehouse", "query", "compare", "--instruments", id],
+    );
+    assert_eq!(comparison["instruments"][id]["ret_full_pct"], 1.);
+    assert_eq!(stored(), None);
+}
