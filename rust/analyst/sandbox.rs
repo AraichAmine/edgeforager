@@ -344,8 +344,12 @@ impl Sandbox {
                     let actor = frame.strip_prefix("chat:").unwrap_or(&session);
                     ensure!(Uuid::parse_str(actor).is_ok(), "Invalid session label");
                     ensure!(completed < 32, "Exceeded OpenShell request budget");
-                    let chat: V = serde_json::from_slice(&body)?;
+                    let mut chat: V = serde_json::from_slice(&body)?;
                     limits |= check_chat(&chat)?;
+                    // Use greedy decoding for structured verification on managed local models.
+                    if role == "validator" && model.spec["backend"] == "llama-server" {
+                        chat["temperature"] = json!(0);
+                    }
                     trace.observe(&chat, actor, role == "research");
                     if verify && completed == 0 {
                         probes["analyst"] = self.process()?;

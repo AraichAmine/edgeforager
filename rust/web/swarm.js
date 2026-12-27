@@ -38,7 +38,7 @@ function swarmGroups(activity, roster) {
     collect: { rows: [], idle: "Fetches public quotes, news and order books." },
     study: { rows: [], idle: "The analyst and research team investigate saved evidence." },
     verify: { rows: [], idle: "The team combines rule checks with OpenClaw reviews of the answer and evidence." },
-    scan: { rows: [], idle: "Coordinates scans, checks prices and makes the final decision." },
+    scan: { rows: [] },
   };
   let scans = 0;
   const feeds = {
@@ -88,6 +88,7 @@ function agentMap(root) {
   const feed = root.querySelector("#swarm-feed");
   const canvas = root.querySelector(".swarm-canvas");
   const counter = root.querySelector("#swarm-count");
+  const host = root.querySelector("#swarm-host");
   const filters = root.querySelectorAll("button");
   let workingOnly = false, groups, previous;
   filters.forEach((button, index) => {
@@ -107,9 +108,15 @@ function agentMap(root) {
   }
 
   function draw() {
-    let total = 0;
+    const { scan, ...teams } = groups;
+    // Host work belongs to the desk even when no OpenShell is active.
+    host.replaceChildren();
+    host.hidden = !scan.rows.length;
+    for (const row of scan.rows)
+      add(host, "Host · " + row.name + (row.detail ? " · " + row.detail : ""), "swarm-detail");
+    let total = scan.rows.length;
     const visible = [];
-    for (const [key, group] of Object.entries(groups)) {
+    for (const [key, group] of Object.entries(teams)) {
       const branch = root.querySelector("#swarm-" + key);
       const active = group.rows.filter(r => r.state === "Working");
       const count = active.length;

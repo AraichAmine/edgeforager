@@ -21,7 +21,7 @@ Suppose you ask “Which gained more, NVDA or MSFT?” You approve both symbols,
 | OpenShell C after analysis | A worker checks the citation, eligibility, limits and applicable history. The reversed names in prose can go unnoticed. | The worker also scores any measurable mandate rules. OpenClaw agents compare the answer to the evidence and can flag the reversal as contradicted. |
 | Host and Findings | Repeat the calculations, apply final checks and save a decision report. | Also enforce the team’s result. A contradicted proposal for review becomes a rejection. Open the report to inspect the plan, measurements and reason. |
 
-**Activity → Agent map** shows the verification planner, rules worker and individual verification agents under OpenShell C as each runs. The default research question skips planning. Price monitors and provider-only jobs have no analyst answer to review.
+**Activity → Agent map** shows host work such as scan setup, price monitoring and final checks in the Research desk above A, B and C. The map shows the verification planner, rules worker and individual verification agents under OpenShell C as each runs. The default research question skips planning. Price monitors and provider-only jobs have no analyst answer to review.
 
 [See the Activity map during a simulated NVDA vs SPY verification](docs/screenshots/verifier-map.png)
 

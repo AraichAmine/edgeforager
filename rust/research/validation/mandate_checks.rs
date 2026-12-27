@@ -10,11 +10,11 @@ const PROMPT: &str = r#"You are the independent mandate verifier in OpenShell C.
 Reply in your final message with just one JSON object containing the file's id and 1-12 checks. Example for a comparison:
 {"id":"<copy id>","checks":[{"question":"Which asset gained more over the stated period?"}]}
 Use a short, plain-language question for any qualitative, comparative or unfamiliar condition. A separate reviewer will answer it from the evidence. Never include credentials or repeat the whole mandate.
-For exact numerical requirements use these JSON values in the checks array. Preserve thresholds, use uppercase symbols and use zero for unspecified minima.
-{"move":{"symbol":"NVDA","min_pct":2}} absolute price move
-{"benchmark":{"symbol":"NVDA","index":"SPY","min_pp":1.5}} absolute return difference vs SPY, QQQ, DIA or IWM in percentage points
+Use the following checks only for explicit requirements. Copy exact thresholds and uppercase tickers. For comparisons without a requested minimum use a question. Never invent a minimum.
+{"move":{"symbol":"NVDA","min_pct":0}} absolute price move
+{"benchmark":{"symbol":"NVDA","index":"SPY","min_pp":0}} absolute return difference vs SPY, QQQ, DIA or IWM in percentage points
 {"news":{"symbol":"NVDA","min_sources":2}} distinct direct feeds with distinct headlines naming that stock on the quote day
-{"base_net":{"min_bps":2}} Base WETH/USDC net edge after costs at the selected size
+{"base_net":{"min_bps":0}} Base WETH/USDC net edge after costs at the selected size
 {"event":{"event_id":"123"}} Polymarket event with fresh two-sided books
 Include {"unsupported":"original_reporting"} when independent reporting is required. Use {"unsupported":"history"} for unavailable history or {"unsupported":"other"} for impossible requirements. Portfolio and eligibility checks run automatically."#;
 
@@ -105,6 +105,27 @@ fn freeze(q: &str, id: &str, text: &str) -> Vec<Rule> {
         })
         .map(|p| p.checks)
         .unwrap_or_else(|| vec![Rule::Unsupported(Gap::InvalidPlan)]);
+    // Do not turn an example value invented by the model into a hard gate.
+    // Leave nonliteral requirements (including numbers in words) to the team.
+    static NUMBER: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"[0-9]+(?:\.[0-9]+)?").unwrap());
+    for check in &mut checks {
+        let threshold = match check {
+            Rule::Move { min_pct, .. } => *min_pct,
+            Rule::Benchmark { min_pp, .. } => *min_pp,
+            Rule::BaseNet { min_bps } => *min_bps,
+            _ => continue,
+        };
+        if threshold > 0.
+            && !NUMBER
+                .find_iter(q)
+                .any(|n| n.as_str().parse::<f64>() == Ok(threshold))
+        {
+            *check = Rule::Question(
+                "Does the answer satisfy the mandate’s actual conditions and thresholds?".into(),
+            );
+        }
+    }
     // Screened headline metadata cannot establish editorial independence.
     // A planner that overlooks this condition must not turn it into a pass.
     static INDEPENDENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
@@ -398,11 +419,8 @@ mod tests {
     }
 
     fn report(input: &V, checks: V) -> V {
-        let rules = freeze(
-            "test",
-            "abcd",
-            &json!({"id":"abcd","checks":checks}).to_string(),
-        );
+        let rules: Vec<Rule> = serde_json::from_value(checks).unwrap();
+        assert!(rules.iter().all(Rule::valid));
         let job = project(&rules, input);
         assert!(!job.to_string().contains("PRIVATE"));
         evaluate(&job).unwrap()
@@ -428,6 +446,24 @@ mod tests {
         assert_eq!(
             freeze("", "a", &too_many.to_string()),
             [Rule::Unsupported(Gap::InvalidPlan)]
+        );
+    }
+
+    #[test]
+    fn invented_minimum_cannot_gate_a_comparison() {
+        let reply = r#"{"id":"a","checks":[{"base_net":{"min_bps":2}}]}"#;
+        for q in [
+            "Compare 0.07 and 0.70 WETH",
+            "Did the 20 bps route improve?",
+        ] {
+            assert!(matches!(
+                freeze(q, "a", reply).as_slice(),
+                [Rule::Question(_)]
+            ));
+        }
+        assert_eq!(
+            freeze("Require 2.0 bps", "a", reply),
+            [Rule::BaseNet { min_bps: 2. }]
         );
     }
 
