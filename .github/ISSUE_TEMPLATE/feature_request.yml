@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a change to a research workflow, data source or the dashboard.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Check for similar requests](https://github.com/weijianzhg/edgeforager/issues) first. Use a public or fictional example and keep credentials, private research and holdings out of the request.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where you get stuck today.
+      placeholder: I follow several tickers through one provider and want to find a saved feed by its ticker.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful result look like?
+      description: Give one example that someone could use to check the change.
+      placeholder: Searching Selected feeds for AAPL should show the saved AAPL history action.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Any workaround, public provider documentation or constraints worth considering?
