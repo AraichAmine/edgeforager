@@ -1,57 +1,6 @@
 # Contributing to EdgeForager
 
-## 10-minute quickstart
-
-In about ten minutes, you can run a dashboard test and see it catch an incorrect alert count. To find something to work on, [pick a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or [browse requests for help](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22). Check for a linked pull request and leave a comment if you plan to work on it.
-
-**Improving the docs?** Open the file on GitHub, click the pencil, preview your edit and propose it in a pull request. Mention which step was confusing and how you checked the new wording. You can skip the local setup.
-
-### 1. Get a working copy
-
-For the dashboard exercise, you'll need Git and Node.js 22 or newer. [Fork EdgeForager](https://github.com/weijianzhg/edgeforager/fork), then replace `YOUR-USERNAME` with your GitHub username.
-
-```bash
-git clone https://github.com/YOUR-USERNAME/edgeforager.git
-cd edgeforager
-git switch -c first-contribution
-```
-
-### 2. Run a dashboard test offline
-
-```bash
-node --test tests/activity.test.cjs
-```
-
-Look for zero failures. This test uses sample data and Node's built-in test runner. You can run it without installing packages, compiling Rust, connecting a model or starting a market scan.
-
-Find `1 alert sent` in [the Activity tests](tests/activity.test.cjs), then find the `moves.sent` check in [activityResult](rust/web/activity.js). In the test file, temporarily change the expected text to `2 alerts sent` and rerun the command. You should see one failure because the sample recorded a single alert. Undo that edit and check that the test passes again.
-
-### 3. Make a focused change
-
-Follow the reproduction steps in your issue. [Find the relevant code](#find-the-right-code), make the smallest change that solves the problem and add a regression test where practical. For dashboard changes, run the JavaScript suite from the repository root.
-
-```bash
-node --test tests/*.test.cjs
-git diff --check
-git status --short
-```
-
-For Rust work, start with the [Linux build tools](docs/rust-install.md) or [Apple silicon guide](docs/macos.md), then try the [offline replay](docs/getting-started.md#first-replay). The [architecture guide](ARCHITECTURE.md) explains how the components fit together.
-
-### 4. Send your pull request
-
-Review the [submission checklist](#before-opening-a-pull-request). Replace the example path and message with your own.
-
-```bash
-git add path/to/changed-file
-git diff --cached
-git commit -m "Describe the change"
-git push -u origin first-contribution
-```
-
-Open a pull request from your fork into `weijianzhg/edgeforager` on `main`. Link the issue and include what you tested and what you couldn't verify.
-
-If you get stuck, [ask in Discussions](https://github.com/weijianzhg/edgeforager/discussions/categories/q-a) with a small, synthetic example. [Report security and privacy concerns privately](SECURITY.md).
+Start with the [offline replay](docs/getting-started.md#first-replay) and [architecture](ARCHITECTURE.md). Use a Linux checkout with the [Rust build tools](docs/rust-install.md).
 
 ## Run the tests
 

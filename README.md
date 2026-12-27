@@ -15,9 +15,9 @@
 
 ## Contribute
 
-**[Start with the 10-minute contributor quickstart](CONTRIBUTING.md#10-minute-quickstart)** or [pick a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). You can run your first dashboard test with just Node.js or edit the docs right on GitHub.
+**[Pick a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)** or [browse issues that need help](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22). The [contributor guide](CONTRIBUTING.md) covers where to find the code, how to run tests and what to include in a pull request.
 
-- [Browse issues that need help](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22), [report a bug or suggest a feature](https://github.com/weijianzhg/edgeforager/issues/new/choose) or [test a model or operating system](docs/compatibility-testing.md).
+- [Report a bug or suggest a feature](https://github.com/weijianzhg/edgeforager/issues/new/choose) or [test a model or operating system](docs/compatibility-testing.md).
 - [Share your setup](https://github.com/weijianzhg/edgeforager/discussions/categories/show-and-tell) or [ask a question](https://github.com/weijianzhg/edgeforager/discussions/categories/q-a). Keep private data out of public posts and [report security concerns privately](SECURITY.md).
 
 ## What can I use it for?
