@@ -34,6 +34,7 @@ mod starter;
 mod system;
 #[cfg(analyst_host)]
 mod verify;
+mod warehouse;
 #[cfg(analyst_host)]
 mod wizard;
 use anyhow::{Context, Result, ensure};

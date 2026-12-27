@@ -655,6 +655,13 @@ fn stage(bundle: &V) -> Result<()> {
         row["news_coverage"] = bundle["news_coverage"].clone();
     }
     file.write_all(format!("{row}\n").as_bytes())?;
+    // Dual-write into the unified Point-in-Time local warehouse. Keep staging
+    // resilient if an older or synthetic bundle lacks normalized fields.
+    if let Err(err) = crate::warehouse::open(crate::warehouse::default_path())
+        .and_then(|mut db| crate::warehouse::ingest::ingest_bundle(&mut db, bundle))
+    {
+        eprintln!("Warehouse dual-write skipped for {id}: {err:#}");
+    }
     Ok(())
 }
 pub fn replay(block: u64, note: Option<&str>) -> Result<V> {
