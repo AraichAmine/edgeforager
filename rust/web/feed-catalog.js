@@ -277,13 +277,15 @@ function feedCatalog({ $, request, preset, changed }) {
       let total = 0;
       for (const item of items.sort((a,b) => rank(a)-rank(b))) {
         const mcp = !!item.actions;
-        const active = mcp ? list.filter(p => p.provider === item.id).length : Number(item.box.checked && !item.box.disabled);
+        const selected = mcp ? list.filter(p => p.provider === item.id) : [];
+        const active = mcp ? selected.length : Number(item.box.checked && !item.box.disabled);
         if ((mode === "Selected" && !active) || (category !== "All topics" && category !== item.group)) continue;
-        const detail = mcp ? item.actions.map(a => human(a.id) + " " + a.id + a.signature).join(" ") :
+        const detail = mcp ? item.actions.map(a => human(a.id) + " " + a.id + a.signature)
+          .concat(selected.map(describe)).join(" ") :
           [...item.feed.querySelectorAll("input")].map(el => el.value).join(" ");
         if (![item.name,item.id,item.group,item.hint,detail].join(" ").toLowerCase().includes(term)) continue;
         if (++total > max) continue;
-        const b = button("", () => mcp ? editAction(item,creating,list.find(p => p.provider === item.id)) :
+        const b = button("", () => mcp ? editAction(item,creating,selected[0]) :
           editNative(item),"catalog-card");
         b.value = item.id;
         b.setAttribute("aria-pressed",String(!!active));
