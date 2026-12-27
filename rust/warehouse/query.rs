@@ -96,6 +96,20 @@ enum QueryCmd {
         #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=500))]
         limit: u32,
     },
+    /// Compare multi-asset returns, price percentiles, and optional long/short spread & correlation
+    Compare {
+        /// Comma-separated instrument IDs (e.g. yahoo-futures:ZS=F,yahoo-equities:BG,yahoo-equities:ADM)
+        #[arg(long, value_delimiter = ',')]
+        instruments: Vec<String>,
+        #[arg(long)]
+        long: Option<String>,
+        #[arg(long)]
+        short: Option<String>,
+        #[arg(long)]
+        since: Option<i64>,
+        #[arg(long)]
+        before: Option<i64>,
+    },
 }
 
 fn slice_cutoff(db: &Connection) -> Result<Option<i64>> {
@@ -214,6 +228,20 @@ pub(crate) fn run(db: &Connection, args: &[String], ceiling: Option<i64>) -> Res
             outcome_type.as_deref(),
             clamp_before(before, hard_ceiling),
             limit,
+        ),
+        QueryCmd::Compare {
+            instruments,
+            long,
+            short,
+            since,
+            before,
+        } => compare(
+            db,
+            &instruments,
+            long.as_deref(),
+            short.as_deref(),
+            since.unwrap_or(0),
+            clamp_before(before, hard_ceiling),
         ),
     }
 }
@@ -675,4 +703,188 @@ fn mean_std(xs: &[f64]) -> (f64, f64) {
     let mean = xs.iter().sum::<f64>() / n;
     let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n;
     (mean, var.sqrt())
+}
+
+fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+fn load_series(db: &Connection, inst: &str, since: i64, before: i64) -> Result<Vec<(i64, f64)>> {
+    let mut stmt = db.prepare(
+        "SELECT event_ts, mid FROM observations
+         WHERE instrument_id = ?1 AND seen_ts >= ?2 AND seen_ts <= ?3 AND mid IS NOT NULL
+         ORDER BY event_ts ASC",
+    )?;
+    let mut out = Vec::new();
+    for r in stmt.query_map(params![inst, since, before], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?))
+    })? {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+fn ret_over_bars(pts: &[(i64, f64)], lookback: usize) -> Option<f64> {
+    if pts.len() <= lookback {
+        return None;
+    }
+    let last = pts.last()?.1;
+    let prev = pts[pts.len() - 1 - lookback].1;
+    (prev > 0.0).then(|| ((last - prev) / prev) * 100.0)
+}
+
+fn compare(
+    db: &Connection,
+    instruments: &[String],
+    long: Option<&str>,
+    short: Option<&str>,
+    since: i64,
+    before: i64,
+) -> Result<V> {
+    let mut targets: Vec<String> = instruments.to_vec();
+    for extra in [long, short].into_iter().flatten() {
+        if !targets.iter().any(|s| s == extra) {
+            targets.push(extra.to_owned());
+        }
+    }
+    ensure!(
+        !targets.is_empty(),
+        "Provide --instruments and/or --long/--short"
+    );
+
+    let mut per_inst = serde_json::Map::new();
+    let mut loaded = std::collections::BTreeMap::new();
+    for inst in &targets {
+        let pts = load_series(db, inst, since, before)?;
+        if pts.is_empty() {
+            per_inst.insert(inst.clone(), json!({"bars": 0}));
+            continue;
+        }
+        let prices: Vec<f64> = pts.iter().map(|(_, p)| *p).collect();
+        let first = prices[0];
+        let last = *prices.last().unwrap();
+        let full_ret = if first > 0.0 {
+            Some(((last - first) / first) * 100.0)
+        } else {
+            None
+        };
+        let min_p = prices.iter().copied().fold(f64::INFINITY, f64::min);
+        let max_p = prices.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let range_pct = if (max_p - min_p).abs() > 1e-12 {
+            Some(((last - min_p) / (max_p - min_p)) * 100.0)
+        } else {
+            None
+        };
+        let (mean, std) = mean_std(&prices);
+        let z = if std > 1e-12 {
+            Some((last - mean) / std)
+        } else {
+            None
+        };
+        let step_rets: Vec<f64> = prices
+            .windows(2)
+            .filter(|w| w[0] > 0.0)
+            .map(|w| (w[1] - w[0]) / w[0])
+            .collect();
+        let (_, step_vol) = mean_std(&step_rets);
+
+        per_inst.insert(
+            inst.clone(),
+            json!({
+                "bars": pts.len(),
+                "first_ts": pts.first().map(|(t, _)| *t),
+                "last_ts": pts.last().map(|(t, _)| *t),
+                "first_price": round2(first),
+                "last_price": round2(last),
+                "ret_5_bars_pct": ret_over_bars(&pts, 5).map(round2),
+                "ret_21_bars_pct": ret_over_bars(&pts, 21).map(round2),
+                "ret_63_bars_pct": ret_over_bars(&pts, 63).map(round2),
+                "ret_full_pct": full_ret.map(round2),
+                "range_percentile": range_pct.map(round2),
+                "price_zscore": z.map(round2),
+                "step_vol_pct": round2(step_vol * 100.0),
+            }),
+        );
+        loaded.insert(inst.clone(), pts);
+    }
+
+    let spread = if let (Some(l), Some(s)) = (long, short) {
+        let lp = loaded.get(l);
+        let sp = loaded.get(s);
+        if let (Some(lp), Some(sp)) = (lp, sp) {
+            // Align by UTC calendar day (event_ts / 86400) so futures and
+            // equities with different session close timestamps match cleanly.
+            let l_by_day: std::collections::BTreeMap<i64, f64> =
+                lp.iter().map(|(t, p)| (*t / 86400, *p)).collect();
+            let s_by_day: std::collections::BTreeMap<i64, f64> =
+                sp.iter().map(|(t, p)| (*t / 86400, *p)).collect();
+            let aligned: Vec<(i64, f64, f64)> = l_by_day
+                .iter()
+                .filter_map(|(day, lp_val)| {
+                    s_by_day.get(day).map(|sp_val| (*day, *lp_val, *sp_val))
+                })
+                .collect();
+            if aligned.len() >= 2 {
+                let l0 = aligned[0].1;
+                let s0 = aligned[0].2;
+                let l_last = aligned.last().unwrap().1;
+                let s_last = aligned.last().unwrap().2;
+                let spread_ret_pct = (((l_last - l0) / l0) - ((s_last - s0) / s0)) * 100.0;
+                let mut peak = 0.0_f64;
+                let mut max_dd = 0.0_f64;
+                for (_, lv, sv) in &aligned {
+                    let cum = (((lv - l0) / l0) - ((sv - s0) / s0)) * 100.0;
+                    if cum > peak {
+                        peak = cum;
+                    }
+                    let dd = peak - cum;
+                    if dd > max_dd {
+                        max_dd = dd;
+                    }
+                }
+                let lr: Vec<f64> = aligned
+                    .windows(2)
+                    .map(|w| (w[1].1 - w[0].1) / w[0].1)
+                    .collect();
+                let sr: Vec<f64> = aligned
+                    .windows(2)
+                    .map(|w| (w[1].2 - w[0].2) / w[0].2)
+                    .collect();
+                let (lm, ls) = mean_std(&lr);
+                let (sm, ss) = mean_std(&sr);
+                let corr = if ls > 1e-12 && ss > 1e-12 {
+                    let cov = lr
+                        .iter()
+                        .zip(&sr)
+                        .map(|(a, b)| (a - lm) * (b - sm))
+                        .sum::<f64>()
+                        / lr.len() as f64;
+                    Some(cov / (ls * ss))
+                } else {
+                    None
+                };
+                json!({
+                    "long": l,
+                    "short": s,
+                    "aligned_days": aligned.len(),
+                    "spread_ret_pct": round2(spread_ret_pct),
+                    "spread_max_drawdown_pct": round2(max_dd),
+                    "daily_return_correlation": corr.map(|c| (c * 1000.0).round() / 1000.0),
+                })
+            } else {
+                json!({"long": l, "short": s, "aligned_days": aligned.len()})
+            }
+        } else {
+            V::Null
+        }
+    } else {
+        V::Null
+    };
+
+    Ok(json!({
+        "since": since,
+        "before": before,
+        "instruments": per_inst,
+        "spread": spread,
+    }))
 }

@@ -205,6 +205,7 @@ pub struct WarehouseArgs {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum ImportFormat {
     XJsonl,
+    DocumentsJsonl,
     ObservationsCsv,
     OutcomesJsonl,
     SnapshotJson,
@@ -214,11 +215,23 @@ pub enum ImportFormat {
 pub enum WarehouseCmd {
     /// Show table counts, coverage ranges and disk usage
     Status,
-    /// Import X feeds, historical observations, settled outcomes or snapshot bundles
+    /// Import X feeds, articles/documents, historical observations, outcomes or snapshots
     Import {
         path: PathBuf,
         #[arg(long, value_enum)]
         format: ImportFormat,
+    },
+    /// Backfill public Yahoo Finance historical OHLCV bars into the local warehouse
+    BackfillYahoo {
+        /// Comma-separated Yahoo Finance symbols (e.g. ZS=F,ZC=F,DBA,BG,ADM,AGRO,DE)
+        #[arg(long, value_delimiter = ',', required = true)]
+        symbols: Vec<String>,
+        /// Yahoo chart range (e.g. 1mo, 3mo, 6mo, 1y, 2y)
+        #[arg(long, default_value = "6mo")]
+        range: String,
+        /// Yahoo chart interval (e.g. 1d, 1h)
+        #[arg(long, default_value = "1d")]
+        interval: String,
     },
     /// Export warehouse tables as JSONL for external inspection (DuckDB/Polars/Python)
     Export {
@@ -268,6 +281,9 @@ pub fn cli(args: WarehouseArgs) -> Result<()> {
             let mut db = open(&db_path)?;
             let summary = match format {
                 ImportFormat::XJsonl => ingest::import_x_jsonl_file(&mut db, &path)?,
+                ImportFormat::DocumentsJsonl => {
+                    ingest::import_documents_jsonl_file(&mut db, &path)?
+                }
                 ImportFormat::ObservationsCsv => {
                     ingest::import_observations_csv_file(&mut db, &path)?
                 }
@@ -277,6 +293,15 @@ pub fn cli(args: WarehouseArgs) -> Result<()> {
                     ingest::ingest_bundle(&mut db, &bundle)?
                 }
             };
+            println!("{}", serde_json::to_string_pretty(&summary)?);
+        }
+        WarehouseCmd::BackfillYahoo {
+            symbols,
+            range,
+            interval,
+        } => {
+            let mut db = open(&db_path)?;
+            let summary = ingest::backfill_yahoo(&mut db, &symbols, &range, &interval)?;
             println!("{}", serde_json::to_string_pretty(&summary)?);
         }
         WarehouseCmd::Export {

@@ -246,3 +246,99 @@ fn energy_supply_shock_cross_market_replay_validates_pit_and_adversarial_checks(
     assert!(ep4["net_spread_bps"].as_f64().unwrap() > 100.0);
     assert_eq!(report["summary"]["holdout_triggered"], 1);
 }
+
+#[test]
+fn warehouse_documents_jsonl_and_cross_asset_compare_work_offline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let db = tmp.path().join("warehouse.sqlite3");
+    let db_str = db.to_str().unwrap();
+
+    let doc_path = tmp.path().join("ft.jsonl");
+    fs::write(
+        &doc_path,
+        json!({
+            "doc_type": "news",
+            "source": "ft",
+            "external_id": "c33093f5-6156-467f-97ab-842d99cb154c",
+            "published_ts": 1798348800,
+            "seen_ts": 1798359000,
+            "title": "Top trader raises alarm on Balkanisation of food supply",
+            "body": "Olam Agri CEO warns tariffs and conflicts are pushing Chinese buyers toward Brazilian soybeans over US supplies.",
+            "signal": {
+                "scored_ts": 1798359010,
+                "model_version": "manual-v1",
+                "topic_tag": "food_balkanisation",
+                "sentiment": -0.6,
+                "urgency": 0.7,
+                "entities": ["ZS=F", "BG", "ADM", "DBA"]
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let doc_imp = run_cli(
+        &home,
+        &[
+            "warehouse",
+            "--db",
+            db_str,
+            "import",
+            doc_path.to_str().unwrap(),
+            "--format",
+            "documents-jsonl",
+        ],
+    );
+    assert_eq!(doc_imp["documents_inserted"], 1);
+    assert_eq!(doc_imp["signals_inserted"], 1);
+
+    // Import 4 days of aligned prices with opposite daily moves (corr = -1.0)
+    let csv_path = tmp.path().join("ag.csv");
+    fs::write(
+        &csv_path,
+        "instrument_id,asset_class,venue,symbol,event_ts,seen_ts,mid,bid,ask,volume_24h,snapshot_id\n\
+         yahoo-equities:BG,equity,yahoo-equities,BG,1798000000,1798000000,100.0,,,1000,b1\n\
+         yahoo-equities:BG,equity,yahoo-equities,BG,1798086400,1798086400,105.0,,,1000,b1\n\
+         yahoo-equities:BG,equity,yahoo-equities,BG,1798172800,1798172800,102.9,,,1000,b1\n\
+         yahoo-equities:BG,equity,yahoo-equities,BG,1798259200,1798259200,110.0,,,1000,b1\n\
+         yahoo-equities:ADM,equity,yahoo-equities,ADM,1798000000,1798000000,60.0,,,1000,b1\n\
+         yahoo-equities:ADM,equity,yahoo-equities,ADM,1798086400,1798086400,57.0,,,1000,b1\n\
+         yahoo-equities:ADM,equity,yahoo-equities,ADM,1798172800,1798172800,58.14,,,1000,b1\n\
+         yahoo-equities:ADM,equity,yahoo-equities,ADM,1798259200,1798259200,54.13,,,1000,b1\n",
+    )
+    .unwrap();
+    run_cli(
+        &home,
+        &[
+            "warehouse",
+            "--db",
+            db_str,
+            "import",
+            csv_path.to_str().unwrap(),
+            "--format",
+            "observations-csv",
+        ],
+    );
+
+    let cmp = run_cli(
+        &home,
+        &[
+            "warehouse",
+            "--db",
+            db_str,
+            "query",
+            "compare",
+            "--long",
+            "yahoo-equities:BG",
+            "--short",
+            "yahoo-equities:ADM",
+        ],
+    );
+    assert_eq!(
+        cmp["instruments"]["yahoo-equities:BG"]["ret_full_pct"],
+        10.0
+    );
+    assert_eq!(cmp["spread"]["aligned_days"], 4);
+    assert!(cmp["spread"]["spread_ret_pct"].as_f64().unwrap() > 19.0);
+    assert!(cmp["spread"]["daily_return_correlation"].as_f64().unwrap() < -0.99);
+}

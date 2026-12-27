@@ -696,3 +696,261 @@ pub(crate) fn import_outcomes_jsonl_file(db: &mut Connection, path: &Path) -> Re
     tx.commit()?;
     Ok(json!({"outcomes_inserted": inserted}))
 }
+
+/// Import generic versioned documents (FT/Reuters articles, filings, contract
+/// rules, macro releases) with optional PiT NLP signals.
+pub(crate) fn import_documents_jsonl_file(db: &mut Connection, path: &Path) -> Result<V> {
+    let file = File::open(path).with_context(|| format!("Opening {}", path.display()))?;
+    let tx = db.transaction()?;
+    let mut docs = 0u64;
+    let mut signals = 0u64;
+    for (idx, line) in BufReader::new(file).lines().enumerate() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let rec: V = serde_json::from_str(trimmed)
+            .with_context(|| format!("Invalid document JSON on line {}", idx + 1))?;
+        let doc_type = rec["doc_type"].as_str().unwrap_or("news");
+        let source = rec["source"].as_str().context("Document missing source")?;
+        let ext_id = rec["external_id"]
+            .as_str()
+            .or_else(|| rec["id"].as_str())
+            .context("Document missing external_id/id")?;
+        let published_ts = rec["published_ts"]
+            .as_i64()
+            .context("Document missing published_ts")?;
+        let seen_ts = rec["seen_ts"].as_i64().unwrap_or(published_ts);
+        ensure!(
+            published_ts > 0 && seen_ts > 0 && published_ts <= seen_ts + 5,
+            "PiT violation on document {ext_id}: published_ts ({published_ts}) > seen_ts ({seen_ts})"
+        );
+        let title = rec["title"].as_str().unwrap_or("");
+        let body = rec["body"]
+            .as_str()
+            .or_else(|| rec["text"].as_str())
+            .unwrap_or("");
+        let triage_status = rec["triage_status"].as_str().unwrap_or("clean");
+        ensure!(
+            matches!(triage_status, "clean" | "hostile" | "quarantined"),
+            "Invalid triage_status: {triage_status}"
+        );
+        let instrument_id = rec["instrument_id"].as_str();
+        let sha = digest(format!("{title}\n{body}\n{triage_status}"));
+        let doc_id = match insert_versioned_document(
+            &tx,
+            doc_type,
+            source,
+            ext_id,
+            published_ts,
+            seen_ts,
+            instrument_id,
+            None,
+            title,
+            body,
+            triage_status,
+            &sha,
+            &rec.get("extra").cloned().unwrap_or_else(|| json!({})),
+        )? {
+            Some(id) => {
+                docs += 1;
+                id
+            }
+            None => tx.query_row(
+                "SELECT id FROM documents WHERE source=?1 AND external_id=?2 ORDER BY version DESC LIMIT 1",
+                params![source, ext_id],
+                |r| r.get(0),
+            )?,
+        };
+        if let Some(s) = rec["signal"].as_object() {
+            let scored_ts = s.get("scored_ts").and_then(V::as_i64).unwrap_or(seen_ts);
+            ensure!(
+                scored_ts >= seen_ts,
+                "PiT violation on signal: scored_ts ({scored_ts}) < seen_ts ({seen_ts})"
+            );
+            let model_version = s
+                .get("model_version")
+                .and_then(V::as_str)
+                .unwrap_or("rule-v1");
+            let topic_tag = s
+                .get("topic_tag")
+                .and_then(V::as_str)
+                .context("signal missing topic_tag")?;
+            let sentiment = s
+                .get("sentiment")
+                .and_then(V::as_f64)
+                .context("signal missing sentiment")?;
+            let urgency = s.get("urgency").and_then(V::as_f64).unwrap_or(0.5);
+            let entities = s.get("entities").cloned().unwrap_or_else(|| json!([]));
+            tx.execute(
+                "INSERT INTO document_signals(doc_id, scored_ts, model_version, topic_tag, sentiment, urgency, entities_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    doc_id,
+                    scored_ts,
+                    model_version,
+                    topic_tag,
+                    sentiment,
+                    urgency,
+                    entities.to_string(),
+                ],
+            )?;
+            signals += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(json!({
+        "documents_inserted": docs,
+        "signals_inserted": signals,
+    }))
+}
+
+/// Backfill historical OHLCV bars from Yahoo Finance's public chart endpoint.
+/// Bars are tagged with `backfill: true` in `extra_json` and deduplicated by
+/// `(instrument_id, event_ts)` so re-running backfill is idempotent.
+pub(crate) fn backfill_yahoo(
+    db: &mut Connection,
+    symbols: &[String],
+    range: &str,
+    interval: &str,
+) -> Result<V> {
+    ensure!(!symbols.is_empty(), "Provide at least one Yahoo symbol");
+    ensure!(
+        matches!(range, "5d" | "1mo" | "3mo" | "6mo" | "1y" | "2y" | "5y"),
+        "Unsupported Yahoo range: {range}"
+    );
+    ensure!(
+        matches!(interval, "1h" | "1d" | "1wk"),
+        "Unsupported Yahoo interval: {interval}"
+    );
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .user_agent("Mozilla/5.0 (compatible; EdgeForager/0.4)")
+        .build()?;
+    let snap_id = format!("yahoo-backfill-{range}-{interval}");
+    let mut per_symbol = serde_json::Map::new();
+    let mut total_inserted = 0u64;
+
+    for raw_sym in symbols {
+        let sym = raw_sym.trim();
+        ensure!(
+            !sym.is_empty()
+                && sym.len() <= 20
+                && sym
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'=' | b'-' | b'.' | b'^')),
+            "Invalid Yahoo symbol: {sym}"
+        );
+        let url = format!(
+            "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={range}&interval={interval}"
+        );
+        let resp: V = client
+            .get(&url)
+            .send()
+            .with_context(|| format!("Fetching Yahoo chart for {sym}"))?
+            .error_for_status()
+            .with_context(|| format!("Yahoo HTTP error for {sym}"))?
+            .json()
+            .with_context(|| format!("Parsing Yahoo JSON for {sym}"))?;
+        let result = resp["chart"]["result"]
+            .as_array()
+            .and_then(|a| a.first())
+            .with_context(|| format!("Missing chart result for {sym}"))?;
+        let meta = &result["meta"];
+        let itype = meta["instrumentType"].as_str().unwrap_or("EQUITY");
+        let (asset_class, venue) = if sym.ends_with("=F") || itype == "FUTURE" {
+            ("commodity", "yahoo-futures")
+        } else {
+            ("equity", "yahoo-equities")
+        };
+        let instrument_id = format!("{venue}:{sym}");
+        let timestamps = result["timestamp"]
+            .as_array()
+            .with_context(|| format!("Missing timestamps for {sym}"))?;
+        let quote = result["indicators"]["quote"]
+            .as_array()
+            .and_then(|a| a.first())
+            .with_context(|| format!("Missing quote indicators for {sym}"))?;
+        let closes = quote["close"].as_array();
+        let opens = quote["open"].as_array();
+        let highs = quote["high"].as_array();
+        let lows = quote["low"].as_array();
+        let vols = quote["volume"].as_array();
+
+        let tx = db.transaction()?;
+        let first_ts = timestamps
+            .iter()
+            .filter_map(V::as_i64)
+            .min()
+            .unwrap_or_else(crate::now);
+        upsert_instrument(
+            &tx,
+            &instrument_id,
+            asset_class,
+            venue,
+            sym,
+            &json!({
+                "currency": meta["currency"],
+                "exchange": meta["exchangeName"],
+                "instrument_type": itype,
+                "long_name": meta["longName"],
+            }),
+            first_ts,
+        )?;
+
+        let mut inserted = 0u64;
+        for (i, ts_v) in timestamps.iter().enumerate() {
+            let Some(ts) = ts_v.as_i64().filter(|&t| t > 0) else {
+                continue;
+            };
+            let Some(close) = closes
+                .and_then(|a| a.get(i))
+                .and_then(V::as_f64)
+                .filter(|v| v.is_finite() && *v > 0.0)
+            else {
+                continue;
+            };
+            let exists: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM observations WHERE instrument_id=?1 AND event_ts=?2 LIMIT 1",
+                    params![instrument_id, ts],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if exists.is_some() {
+                continue;
+            }
+            let vol = vols
+                .and_then(|a| a.get(i))
+                .and_then(V::as_f64)
+                .filter(|v| v.is_finite());
+            let extra = json!({
+                "backfill": true,
+                "interval": interval,
+                "open": opens.and_then(|a| a.get(i)).and_then(V::as_f64),
+                "high": highs.and_then(|a| a.get(i)).and_then(V::as_f64),
+                "low": lows.and_then(|a| a.get(i)).and_then(V::as_f64),
+            });
+            tx.execute(
+                "INSERT INTO observations(instrument_id, event_ts, seen_ts, snapshot_id, mid, bid, ask, volume_24h, extra_json)
+                 VALUES (?1, ?2, ?2, ?3, ?4, NULL, NULL, ?5, ?6)",
+                params![instrument_id, ts, snap_id, close, vol, extra.to_string()],
+            )?;
+            inserted += 1;
+        }
+        tx.commit()?;
+        total_inserted += inserted;
+        per_symbol.insert(
+            instrument_id,
+            json!({"bars_inserted": inserted, "total_bars": timestamps.len()}),
+        );
+    }
+
+    Ok(json!({
+        "range": range,
+        "interval": interval,
+        "total_inserted": total_inserted,
+        "instruments": per_symbol,
+    }))
+}
