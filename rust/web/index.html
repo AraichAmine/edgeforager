@@ -134,6 +134,11 @@
               <button type="button" id="finding-next">Next</button>
             </div>
           </div>
+          <div class="line" id="saved-review" hidden>
+            <b>Latest saved review</b>
+            <a href="#/reviews">View all for review →</a>
+          </div>
+          <div id="cards"></div>
           <p><a href="/providers">Data providers &amp; MCP →</a></p>
           {{PUBLIC_SNAPSHOT}}
           <article id="welcome" hidden>
@@ -166,7 +171,6 @@
             <div id="aws-commands"></div>
             <small id="command-note">Run commands in a second terminal on the same host, in the same checkout and profile. <a href="#/system">Check activity</a></small>
           </article>
-          <div id="cards"></div>
         </section>
         <section id="hours" hidden>
           <h2>Working hours</h2>
@@ -544,6 +548,7 @@
                 <div class="action-options" id="scan-presets" role="group" aria-label="Scan frequency">
                   <button type="button" value="60">1 min</button>
                   <button type="button" value="300">5 min</button>
+                  <button type="button" value="600">10 min</button>
                   <button type="button" value="900">15 min</button>
                   <button type="button" value="3600">1 hour</button>
                   <button type="button" value="86400">Daily</button>

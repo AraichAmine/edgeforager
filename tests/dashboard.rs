@@ -150,6 +150,20 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
         json!(["event-moves", "event-news"])
     );
     assert_eq!(starter["settings"]["interval"], 600);
+    let presets = dash
+        .html
+        .split(r#"id="scan-presets""#)
+        .nth(1)
+        .unwrap()
+        .split("</div>")
+        .next()
+        .unwrap();
+    for minutes in [10, 15] {
+        assert!(presets.contains(&format!(
+            r#"value="{}">{minutes} min</button>"#,
+            minutes * 60
+        )));
+    }
     for key in ["stocks", "commodities", "event_ids", "rss", "topics"] {
         assert_eq!(starter["settings"][key], json!([]));
     }
@@ -405,6 +419,50 @@ fn mandates_support_crud_optimistic_locking_and_feed_suggestions() -> Result<()>
     assert_eq!(
         serde_json::from_slice::<Value>(&fs::read(&collection_path)?)?,
         previous
+    );
+    Ok(())
+}
+
+#[test]
+fn saved_review_is_distinct_from_current_rankings_and_leads() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    setup_custom_profile(home)?;
+    let dash = DashboardHarness::spawn(home, Path::new(""))?;
+    let summary = || dash.get_json("/api/summary");
+    let empty = summary()?;
+    assert!(empty["saved_review"].is_null());
+    let mandate = &empty["mandates"][0];
+    let put = |id: &str, revision: &Value, verdict: &str| {
+        let card = json!({
+            "card_id": id, "mandate_id": mandate["id"], "mandate_revision": revision,
+            "verdict": verdict, "analyst_summary": "<script>sample</script>"
+        });
+        fs::write(
+            home.join(format!("state/cards/{id}.json")),
+            card.to_string(),
+        )
+    };
+    put("card-history", &json!("old"), "REVIEW")?;
+    let waiting = summary()?;
+    assert_eq!(waiting["count"], 0);
+    assert_eq!(waiting["filters"]["reviews"], 1);
+    assert!(waiting["lead"].is_null());
+    assert_eq!(waiting["html"], "");
+    let saved = waiting["saved_review"].as_str().unwrap();
+    assert!(saved.contains("#/reports/card-history"));
+    assert!(!saved.contains("<script>"));
+
+    put("card-current", &mandate["revision"], "REJECT")?;
+    let current = summary()?;
+    assert_eq!(current["count"], 1);
+    assert_eq!(current["filters"]["reviews"], 1);
+    assert!(current["saved_review"].is_null());
+    assert!(
+        current["html"]
+            .as_str()
+            .unwrap()
+            .contains("#/reports/card-current")
     );
     Ok(())
 }
