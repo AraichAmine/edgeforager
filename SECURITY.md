@@ -8,6 +8,10 @@ Include the EdgeForager version, operating system, local or hosted model configu
 
 Our target is to acknowledge reports within five working days. We will coordinate with you on next steps, disclosure timing and any credit you would like to receive.
 
+## Reporting ordinary bugs
+
+For a defect with no security or privacy impact, search [existing issues](https://github.com/weijianzhg/edgeforager/issues) first. If you find no match, [open an issue](https://github.com/weijianzhg/edgeforager/issues/new) with the version, operating system, minimal steps using sample data, expected result and actual result. Leave out raw logs and private data. If you are unsure whether a bug affects security, use the private channel above.
+
 ## Supported releases
 
 We prioritise security fixes for the latest stable release. If you see a concern in an older version, please tell us which version you used. We will assess whether the current release is affected.
