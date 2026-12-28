@@ -7,6 +7,10 @@ on:
     paths:
       - .github/workflows/release.yml
       - deploy/release/**
+      - Install.cmd
+      - deploy/windows/**
+      - deploy/wsl.sh
+      - policies/agent.yaml
 
 permissions:
   contents: read
@@ -67,6 +71,7 @@ jobs:
       - run: rustup update stable --no-self-update
       - name: Pin the installer and verify the complete package
         run: |
+          for script in deploy/windows/*.sh deploy/wsl.sh; do bash -n "$script"; done
           mkdir packages
           mv dist/edgeforager_*_amd64.deb dist/edgeforager_*_arm64.deb packages/
           args=(dist "$GITHUB_REPOSITORY")
@@ -77,6 +82,14 @@ jobs:
           sha256sum edgeforager_*.deb >> SHA256SUMS
           bash -n install.sh
           sha256sum -c SHA256SUMS
+      - name: Parse both Windows installer entry points
+        shell: pwsh
+        run: |
+          foreach ($path in 'Install.cmd','dist/edgeforager-windows.cmd') {
+            $parts = (Get-Content -Raw -LiteralPath $path) -split '(?m)^# Windows setup\r?$', 2
+            if ($parts.Count -ne 2) { throw "Missing Windows setup in $path" }
+            [void][scriptblock]::Create($parts[1])
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: analyst-release
@@ -126,5 +139,5 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft --generate-notes --title "EdgeForager $GITHUB_REF_NAME" \
-            --notes "Install the private analyst on Apple silicon or Linux with [the standard installer]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-and-get-started)." \
+            --notes "Use [the standard installer]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-and-get-started) on Apple silicon or Linux. For the experimental [Windows 11 WSL 2 setup]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/wsl.md), download edgeforager-windows.cmd." \
             edgeforager-* edgeforager.rb edgeforager_*.deb install.sh LICENSES.txt SHA256SUMS

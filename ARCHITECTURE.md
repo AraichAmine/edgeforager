@@ -56,7 +56,7 @@ A [public scheduler](rust/scan/schedule.rs) hands off each new snapshot without 
 
 ### Before the analyst starts
 
-For each model-backed production scan with a custom question, the [verification planner](rust/research/validation/mandate_checks.rs) opens a disposable C session. It receives the question and a fresh request ID. It has only the read tool. It sees no snapshot, portfolio file, prior decisions or analyst answer. The host validates and freezes a mix of plain-language questions and supported numerical rules before B starts. Only the host selects measurements from the snapshot. The planner cannot add feeds or change the schedule.
+For each model-backed production scan with a custom question, the [verification planner](rust/research/validation/mandate_checks.rs) opens a disposable C session. It receives the question and a fresh request ID. It has only the read tool. It sees no snapshot, portfolio file, prior decisions or analyst answer. The host validates and freezes a mix of plain-language questions and supported numerical rules before B starts. Only the host selects measurements from the snapshot. The planner cannot add feeds or change the schedule. If the managed local model returns an invalid plan, the host allows one fresh C session with a new request ID. The same validation rules apply on both attempts. The host records the retry in `planner.runtime.retried_invalid_plan` and leaves a second invalid plan unsupported. Hosted models and external endpoints use a single attempt.
 
 The team uses the scan’s selected model route, including Bedrock when explicitly enabled. Separate sessions can share model biases. Each production result adds one to three agent turns and each custom scan also adds a planning turn. Both can increase latency and hosted inference charges.
 
@@ -75,6 +75,8 @@ With a local model, the researcher can ask another OpenClaw agent to check a spe
 ## 3. Check the idea in OpenShell C
 
 **One verification team.** The [team](rust/decisions/verification.rs) combines the rules worker’s calculations with evidence reviews. One OpenClaw agent checks simple answers. For multiple open questions, up to three agents take turns in fresh read-only sessions. The host distributes all questions among them. Each sees the original mandate, its assigned questions, B’s proposed verdict and explanation, and the same selection of observations and scores. Agents cannot read each other’s opinions. A failed rule or a contradiction blocks review, as does missing support. A supported rejection stays a rejection.
+
+Each reviewer reads a compact challenge file with a fresh request ID at the start. The host checks the last model request for that file in the tool output. If the output contains the matching header but the file is incomplete, the host restores the exact staged file before forwarding the request. The reviewer’s `runtime.review_input` records `complete`, `restored` or `missing`. A missing file or a response with a different ID leaves the opinion unverified.
 
 **Optional historical study.** If you select **Use a question instead** in a finding’s historical test and enter a question, an [OpenClaw agent](rust/analyst.rs) in C turns it into a test. For “Did the price gap last a minute?”, it specifies which prices to compare, how much to buy and how long to wait. It cannot see the prices reserved for scoring. EdgeForager saves the test and closes that workspace.
 
