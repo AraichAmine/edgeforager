@@ -441,7 +441,7 @@ fn analyze_with(
     let method = if input["verification"] == true && bundle["source_mode"] == "pinned-openshell-a" {
         // A pinned block has no corresponding live news or status snapshot.
         // Evaluate only the evidence observable at this historical block.
-        "Historical paper exercise. Evaluate the economic case for the example portfolio at the block, including costs and limits. Use exec once to read the evidence with this command and then give a concise decision.\n/sandbox/agent agent-worker tools portfolio_fit edge_score market_overview --limits".to_owned()
+        "Historical paper exercise. The decision time is observed_utc at the pinned block. first_seen_utc records when the archive was fetched for this test. That retrieval delay is not quote age at the block. Assess the quoted economics, costs and portfolio limits at observed_utc only. Make no claim about current prices or execution. Use exec once to read the evidence with this command and then give a concise decision.\n/sandbox/agent agent-worker tools portfolio_fit edge_score market_overview --limits".to_owned()
     } else if input["verification"] == true {
         "This is a historical paper exercise. Evaluate the example portfolio at observation time. Historical quotes deliberately omit current news and network status. Judge the quoted economics and private limits using the supplied evidence. Perform a single exec of this exact read-only command, then decide based on its output and finish immediately.\n/sandbox/agent agent-worker tools portfolio_fit edge_score read_status triage --limits".to_owned()
     } else {
