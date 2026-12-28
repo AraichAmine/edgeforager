@@ -3,6 +3,7 @@
 mod guest;
 mod model;
 mod resources;
+mod review;
 mod sandbox;
 mod trace;
 mod triage;
@@ -156,15 +157,27 @@ pub(crate) fn verify_in_c(job: &V) -> Result<V> {
     Sandbox::verify(job)
 }
 
+enum Challenge<'a> {
+    Design(&'a V),
+    Review(review::Review),
+}
+
 // Never share a workspace, transcript or tools with the analyst or scoring worker.
-fn validator_turn(model: &Model, challenge: &V, prompt: &str, timeout: u64) -> Result<V> {
+fn validator_turn(model: &Model, challenge: Challenge, prompt: &str, timeout: u64) -> Result<V> {
     let start = Instant::now();
     model.check()?;
     let temp = tempfile::tempdir()?;
     let inputs = temp.path().join("inputs");
     fs::create_dir(&inputs)?;
-    crate::save_json(inputs.join("challenge.json"), challenge)?;
-    let sb = Sandbox::validator()?;
+    let path = inputs.join("challenge.json");
+    let mut sb = Sandbox::validator()?;
+    match challenge {
+        Challenge::Design(value) => crate::save_json(path, value)?,
+        Challenge::Review(review) => {
+            fs::write(path, &review.file)?;
+            sb.review = Some(review);
+        }
+    }
     sb.stage(&inputs)?;
     let remaining = timeout.saturating_sub(start.elapsed().as_secs());
     let result = sb.turn(model, prompt, "validator", remaining, false, None);
@@ -185,7 +198,7 @@ impl Study {
         self.critique(challenge, prompt, 180)
     }
     pub fn critique(&self, challenge: &V, prompt: &str, timeout: u64) -> Result<V> {
-        validator_turn(&self.0, challenge, prompt, timeout)
+        validator_turn(&self.0, Challenge::Design(challenge), prompt, timeout)
     }
     pub fn turn(
         &self,
@@ -262,7 +275,15 @@ impl Analyst {
         Ok(Self(Model::new(model, region, false)?, Default::default()))
     }
     pub(crate) fn validator_turn(&self, challenge: &V, prompt: &str) -> Result<V> {
-        validator_turn(&self.0, challenge, prompt, 120)
+        validator_turn(&self.0, Challenge::Design(challenge), prompt, 120)
+    }
+    pub(crate) fn review_turn(&self, packet: &V, prompt: &str) -> Result<V> {
+        validator_turn(
+            &self.0,
+            Challenge::Review(review::Review::new(packet)?),
+            prompt,
+            120,
+        )
     }
     pub fn evidence_hints(&self, q: &str) -> Result<V> {
         ensure!(

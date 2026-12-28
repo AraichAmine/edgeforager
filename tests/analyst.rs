@@ -363,6 +363,10 @@ fn archive(case: Case) {
         let runtime = &agent["runtime"];
         assert_eq!(runtime["tools"], json!(["read"]));
         assert_eq!(runtime["agent_runtime"], "openshell-c");
+        assert!(matches!(
+            runtime["review_input"].as_str(),
+            Some("complete" | "restored")
+        ));
         assert_ne!(runtime["sandbox"], card["validator_sandbox"]);
         assert_ne!(runtime["sandbox"], card["runtime"]["sandbox"]);
         assert_ne!(runtime["sandbox"], team["planner"]["runtime"]["sandbox"]);
