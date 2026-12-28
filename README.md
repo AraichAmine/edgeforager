@@ -117,9 +117,9 @@ EdgeForager connects directly to the providers using native Rust connectors buil
 
 ## Install and get started
 
-Use Bash or zsh on **Linux (x64 or ARM64)** or an **Apple silicon Mac**. Run each command separately in the same terminal. If you have the v0.3.0 quote dashboard, [stop the old monitor before installing](https://tunedtensor.com/edgeforager/docs#maintenance).
+Use Bash or zsh on **Linux (x64 or ARM64)** or an **Apple silicon Mac**. Run each command separately in the same terminal. If you're upgrading from the older quote-only dashboard, [stop the old monitor before installing](https://tunedtensor.com/edgeforager/docs#maintenance).
 
-**1. Install the package.** The installer verifies the download and installs it in your account. No Rust toolchain or source checkout is needed.
+**1. Install the latest stable release.** The installer verifies the download and installs it in your account. No Rust toolchain or source checkout is needed.
 
 ```bash
 curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
@@ -152,7 +152,12 @@ Open [the local dashboard](http://127.0.0.1:18895/) and choose **Findings → St
 
 ### Upgrade or uninstall
 
-If research is running, select **Stop** in **Findings** and wait for cleanup. Press Ctrl+C in the dashboard terminal. On v0.4.0 or later, use `edgeforager upgrade` to install the latest stable release or `edgeforager uninstall` to remove the app. Both preserve your profile, research and models.
+If research is running, select **Stop** in **Findings** and wait for cleanup. Press Ctrl+C in the dashboard terminal.
+
+- **Upgrade** with `edgeforager upgrade`. If your installation doesn't recognize the command, repeat [step 1](#install-and-get-started) to install the latest stable release.
+- **Uninstall** with `edgeforager uninstall`.
+
+Both commands preserve your profile, research and models.
 
 ### Build from source
 

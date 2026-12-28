@@ -35,6 +35,6 @@ Saved research and credentials are under `~/.edgeforager` by default. Set `EDGEF
 
 Stop active scans and exit the dashboard before replacing the executable. Run `edgeforager upgrade` for a newer stable release or `edgeforager uninstall` to remove the executable. Both preserve your profile, research and model files. In a checkout, use `./install.sh --upgrade` or `./install.sh --uninstall`.
 
-### Upgrading from the v0.3.0 quote dashboard
+### Upgrading from the older quote-only dashboard
 
 Stop the old dashboard with its `live stop` command. Install the current package on a supported host and follow the setup instructions above. Existing quote settings and bookmarks stay in your profile. The old quote tools remain available through `edgeforager live`. Their sign-in entry only starts the quote monitor. Use `edgeforager live autostart off` to disable it. Start private research explicitly in **Findings**.
