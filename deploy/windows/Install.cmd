@@ -1,6 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0" || goto fail
+if not exist edgeforager.exe if exist "..\..\Cargo.toml" if exist "..\..\rust\main.rs" (
+    cd /d "..\.." || goto fail
+)
 set "binary=.\edgeforager.exe"
 if exist Cargo.toml (
     cargo build --release --locked --target-dir target --bin edgeforager || goto fail

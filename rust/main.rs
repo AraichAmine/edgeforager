@@ -14,6 +14,9 @@ mod control;
 mod dashboard;
 #[cfg(analyst_host)]
 mod decisions;
+mod demo;
+#[cfg(analyst_host)]
+mod doctor;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod evidence;
 mod feed;
@@ -282,7 +285,17 @@ fn run() -> Result<()> {
     }
     if matches!(
         args.first().map(String::as_str),
-        Some("models" | "validate" | "run" | "watch" | "verify" | "collect" | "research" | "swarm")
+        Some(
+            "doctor"
+                | "models"
+                | "validate"
+                | "run"
+                | "watch"
+                | "verify"
+                | "collect"
+                | "research"
+                | "swarm"
+        )
     ) {
         ctrlc::set_handler(|| STOP.store(true, Ordering::Relaxed))?;
     }

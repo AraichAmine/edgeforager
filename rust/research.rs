@@ -14,7 +14,7 @@ mod study;
 pub(crate) mod validation;
 
 #[cfg(analyst_host)]
-pub use market::{alpha, fit, snapshot};
+pub use market::{alpha, fit};
 pub use panel::{ScorePanel, score_panel};
 pub use replay::{BacktestArgs, backtest};
 #[cfg(analyst_host)]
@@ -22,4 +22,4 @@ pub use study::{ResearchArgs, SwarmArgs, research, swarm};
 
 #[cfg(analyst_host)]
 pub(crate) use market::Quote;
-pub(crate) use market::relative_move;
+pub(crate) use market::{relative_move, snapshot};

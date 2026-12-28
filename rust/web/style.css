@@ -1206,6 +1206,7 @@ body:not([data-page="findings"]) #markets { display: none; }
 #alert-mandate-list a, #alert-mandate-list small { display: block; margin-top: 5px; font-size: 13px; }
 
 #mandate-count { font-weight: normal; margin-left: 8px; }
+#mandate-target { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
 #mandate-search { margin-top: 10px; }
 #mandate-search[hidden] { display: none; }
 #alert-mandate-list { max-height: 430px; overflow: auto; }
@@ -1282,4 +1283,42 @@ body:not([data-page="findings"]) #markets { display: none; }
   #public-form footer { gap: 8px; }
   #public-form footer button { flex-shrink: 0; padding: 10px 12px; }
   #collection .tag { font-size: 11px; }
+}
+
+/* After setup, leave room for findings while keeping Mo and scan controls visible. */
+body[data-configured="true"] .banner {
+  grid-template-columns: 1fr 88px;
+  padding: 0 0 20px;
+  gap: 16px;
+}
+body[data-configured="true"] .banner :is(.halo, .flares, .eyebrow),
+body[data-configured="true"] .waves {
+  display: none;
+}
+body[data-configured="true"] .banner :is(#mo, .solo) { width: 88px; }
+body[data-configured="true"] .pitch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+}
+body[data-configured="true"] .pitch h1 { margin: 0; font-size: 29px; }
+body[data-configured="true"] #activity { font-size: 15px; overflow-wrap: anywhere; }
+body[data-configured="true"] .research-actions {
+  grid-area: 1 / 2 / 3 / 3;
+  margin: 0;
+}
+@media (max-width: 940px) {
+  body[data-configured="true"] .banner {
+    grid-template-columns: minmax(0, 1fr) 68px;
+    padding-top: 12px;
+    gap: 6px;
+  }
+  body[data-configured="true"] .pitch { display: contents; }
+  body[data-configured="true"] .stage { grid-area: 1 / 2 / 3 / 3; }
+  body[data-configured="true"] .banner :is(#mo, .solo) { width: 68px; }
+  body[data-configured="true"] .research-actions {
+    grid-area: 3 / 1 / 4 / -1;
+    margin-top: 6px;
+  }
 }

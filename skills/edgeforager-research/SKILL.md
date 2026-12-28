@@ -5,7 +5,7 @@ description: Review staged market research with the EdgeForager local analyst pr
 
 # EdgeForager Private Research Skill
 
-Find what merits human review and validate your conclusion against the staged evidence. Choose your own approach. Work inside [OpenShell B](../policies/agent.yaml), where you can inspect `/sandbox/inputs`, build tools in `/sandbox/workspace` and run the native research tools or shell commands. With a local model, you can ask for help via `/sandbox/agent agent-worker ask 'question'`. You own the final verdict.
+Find what merits human review and validate your conclusion against the staged evidence. Choose your own approach. Work inside [OpenShell B](../../policies/agent.yaml), where you can inspect `/sandbox/inputs`, build tools in `/sandbox/workspace` and run the native research tools or shell commands. With a local model, you can ask for help via `/sandbox/agent agent-worker ask 'question'`. You own the final verdict.
 
 ## Optional shortcuts
 

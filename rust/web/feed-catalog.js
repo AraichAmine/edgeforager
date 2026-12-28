@@ -67,8 +67,10 @@ function feedCatalog({ $, request, preset, changed }) {
   }
   const dialog = $("feed-dialog"), fields = $("feed-fields"), editor = $("feed-editor");
   const add = $("feed-add"), remove = $("feed-remove"), error = $("feed-error");
+  let refreshEditor;
   $("feed-close").onclick = () => dialog.close();
   function edit(title, existing, save, drop) {
+    refreshEditor = undefined;
     fields.replaceChildren();
     $("feed-title").textContent = title;
     error.textContent = "";
@@ -79,7 +81,7 @@ function feedCatalog({ $, request, preset, changed }) {
     editor.oninput = () => { if (!add.disabled) error.textContent = ""; };
     editor.onsubmit = e => {
       e.preventDefault();
-      if (save()) dialog.close();
+      if (!add.disabled && save()) dialog.close();
     };
   }
   function standard() {
@@ -130,8 +132,13 @@ function feedCatalog({ $, request, preset, changed }) {
     let action, params;
     edit(provider.name, existing, () => {
       const values = {};
-      for (const {name, kind} of action.params) {
+      for (const {name, kind, choices} of action.params) {
         const el = params.querySelector('[name="' + name + '"]'), v = el.value.trim();
+        if (v && choices && !choices.includes(v)) {
+          error.textContent = human(name) + " must be one of " + choices.join(", ") + ".";
+          el.focus();
+          return false;
+        }
         if (kind === "boolean") {
           if (el.checked) values[name] = true;
         } else if (v) values[name] = kind === "integer" ? Number(v) :
@@ -161,7 +168,9 @@ function feedCatalog({ $, request, preset, changed }) {
       fields.append(node("p","Selected actions"));
       const links = node("div","","action-options");
       for (const p of saved) {
-        const b = button(describe(p), () => editAction(provider,creating,p));
+        const b = button(describe(p), () => {
+          if (p !== existing) editAction(provider, creating, p);
+        });
         b.setAttribute("aria-pressed",String(p === existing));
         links.append(b);
       }
@@ -170,7 +179,24 @@ function feedCatalog({ $, request, preset, changed }) {
     }
     fields.append(node("p",existing ? "Edit this action or remove it from the mandate." :
       "Choose an action to run each scan."), actions, params, note);
+    refreshEditor = () => {
+      const latest = providers.find(p => p.id === provider.id)?.actions.find(a => a.id === action.id);
+      if (!latest) {
+        add.disabled = true;
+        error.textContent = "This action is no longer available.";
+        return;
+      }
+      action = latest;
+      if (add.disabled || action.missing.length) error.textContent = "";
+      add.disabled = !!action.missing.length;
+      if (add.disabled) {
+        const link = node("a","Manage access ↗","report-link");
+        link.href = "/providers"; link.target = "_blank"; link.rel = "noopener";
+        error.append("Enable " + action.missing.map(providerName).join(", ") + " to use this action. ",link);
+      }
+    };
     function select(a) {
+      if (a.id === action?.id) return;
       action = a;
       error.textContent = "";
       for (const b of actions.children) b.setAttribute("aria-pressed",String(b.value === a.id));
@@ -197,12 +223,7 @@ function feedCatalog({ $, request, preset, changed }) {
       note.textContent = a.params.length ? "Use public inputs only. Blank optional fields use the provider defaults." : "No inputs required.";
       const deps = a.requires.filter(id => id !== provider.id);
       if (deps.length) note.textContent += " Also uses " + deps.map(providerName).join(", ") + ".";
-      add.disabled = !!a.missing.length;
-      if (add.disabled) {
-        const link = node("a","Manage access ↗","report-link");
-        link.href = "/providers"; link.target = "_blank"; link.rel = "noopener";
-        error.append("Enable " + a.missing.map(providerName).join(", ") + " to use this action. ",link);
-      }
+      refreshEditor();
     }
     for (const a of provider.actions) {
       const b = button(human(a.id), () => select(a));
@@ -266,7 +287,7 @@ function feedCatalog({ $, request, preset, changed }) {
       }
       for (const b of filters.children) {
         b.setAttribute("aria-pressed", String(mode === b.value));
-        b.textContent = {All:"All feeds", MCP:"MCP providers", Selected:"Selected (" + count + ")"}[b.value];
+        b.textContent = {All:"All feeds", MCP:"Data providers", Selected:"Selected (" + count + ")"}[b.value];
       }
       for (const b of chips.children) b.setAttribute("aria-pressed", String(category === b.value));
       const items = (creating || mode === "MCP" ? [] : native).concat(providers);
@@ -293,7 +314,7 @@ function feedCatalog({ $, request, preset, changed }) {
         b.dataset.active = String(!!active);
         const line = node("span","","card-top");
         line.append(icon(item.group));
-        if (mcp) line.append(node("small",item.enabled ? "MCP" : "Access off","source-tag"));
+        if (mcp) line.append(node("small",item.enabled ? "Provider" : "Access off","source-tag"));
         line.append(node("span",active ? "✓" : "+","card-add"));
         b.append(line,node("strong",item.name),node("small",item.hint));
         cards.append(b);
@@ -301,7 +322,7 @@ function feedCatalog({ $, request, preset, changed }) {
       }
       more.hidden = total <= max;
       more.textContent = "Show more · " + (total - max) + " remaining";
-      info.textContent = issue || (total ? (mode === "MCP" ? "These Model Context Protocol providers also work with connected agents. Select an action to schedule it here." : "") :
+      info.textContent = issue || (total ? (mode === "MCP" ? "Choose a provider, then select what to check on each scan." : "") :
         "No matching feeds. Try another search or category.");
       info.hidden = !info.textContent;
     }
@@ -319,14 +340,21 @@ function feedCatalog({ $, request, preset, changed }) {
   let copyNote;
   $("choose-providers").onclick = () => { chooser.reset(); $("choose-dialog").showModal(); };
   $("choose-done").onclick = () => $("choose-dialog").close();
+  let refreshVersion = 0;
   async function refresh() {
+    const version = ++refreshVersion;
     try {
       const data = await request("/api/feed-catalog");
+      if (version !== refreshVersion) return;
       limit = data.limit;
       providers = data.providers.map(p => ({...p, group: p.id === "web" ? "News" : categories[p.category],
         hint: hints[p.id] || p.actions.slice(0,2).map(a => human(a.id)).join(" · ")}));
       issue = "";
-    } catch (e) { issue = "MCP providers unavailable. " + e.message; }
+      if (dialog.open) refreshEditor?.();
+    } catch (e) {
+      if (version !== refreshVersion) return;
+      issue = "Data providers unavailable. " + e.message;
+    }
     main.draw();
     chooser.draw();
   }

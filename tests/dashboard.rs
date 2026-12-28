@@ -827,3 +827,54 @@ fn schedule_providers_when_creating_a_mandate_and_recheck_permissions() -> Resul
     assert_eq!(roster(&dash)?[1], mixed);
     Ok(())
 }
+
+#[test]
+fn validate_yahoo_period_before_creating_or_editing_a_mandate() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    setup_custom_profile(dir.path())?;
+    let dash = DashboardHarness::spawn(dir.path(), Path::new(""))?;
+    let initial = roster(&dash)?;
+    let mut create = json!({"action":"create","from":"default","revision":initial[0]["revision"],
+    "name":"History","question":"Compare readings","plugins":[{
+        "provider":"yahoo","action":"get_history","params":{"symbol":"AAPL","period":"banana"}
+    }]});
+    let invalid = dash.post_json("/api/mandates", &create)?;
+    assert_eq!(invalid.status(), 400);
+    assert!(invalid.text()?.contains("3mo"));
+    assert_eq!(roster(&dash)?, initial);
+    create["plugins"][0]["params"]
+        .as_object_mut()
+        .unwrap()
+        .remove("period");
+    let new: Value = dash
+        .post_json("/api/mandates", &create)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(new["settings"]["plugins"], create["plugins"]);
+    let mut edit = json!({"action":"feeds","id":new["id"],"revision":new["revision"],"settings":new["settings"]});
+    edit["settings"]["plugins"][0]["params"]["period"] = json!("banana");
+    for route in ["/api/preview", "/api/mandates"] {
+        assert_eq!(dash.post_json(route, &edit)?.status(), 400);
+    }
+    assert_eq!(roster(&dash)?[1], new);
+    edit["settings"]["plugins"][0]["params"]["period"] = json!("3mo");
+    let saved: Value = dash
+        .post_json("/api/mandates", &edit)?
+        .error_for_status()?
+        .json()?;
+    assert_eq!(saved["settings"], edit["settings"]);
+    // An older release could persist a bad period. Keep the editor usable
+    // for correcting it, but don't propagate it into a new mandate.
+    let path = dir.path().join("mandates.json");
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    legacy[0]["settings"]["plugins"][0]["params"]["period"] = json!("banana");
+    fs::write(path, legacy.to_string())?;
+    let old = roster(&dash)?[1].clone();
+    let copy = json!({"action":"create","from":old["id"],"revision":old["revision"],
+        "name":"Copy","question":"Compare readings"});
+    assert_eq!(dash.post_json("/api/mandates", &copy)?.status(), 400);
+    edit["revision"] = old["revision"].clone();
+    dash.post_json("/api/mandates", &edit)?.error_for_status()?;
+    assert_eq!(roster(&dash)?[1], saved);
+    Ok(())
+}

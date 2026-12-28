@@ -53,6 +53,25 @@ enum Desktop {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Explore sample research offline without opening your profile
+    Demo {
+        /// Local HTTP port. Use 0 to pick a free port
+        #[arg(long, default_value_t = 18896)]
+        port: u16,
+    },
+    /// Check the local analyst installation and explain how to fix problems
+    ///
+    /// Queries gateway status and, when needed, the selected local endpoint's
+    /// model list. Sends no market requests, inference prompts or notifications.
+    #[cfg(analyst_host)]
+    Doctor {
+        /// Print structured diagnostics
+        #[arg(long)]
+        json: bool,
+        /// Try a temporary OpenShell sandbox. This may download an image
+        #[arg(long)]
+        sandbox: bool,
+    },
     #[command(flatten)]
     Maintenance(crate::live::Maintenance),
     /// Analyze one public quote or manage a saved quote dashboard
@@ -224,6 +243,10 @@ impl Collection {
 #[cfg(analyst_host)]
 pub fn run() -> Result<()> {
     let command = Analyst::parse();
+    // Demo assets are embedded. Skip installation lookup and bundle extraction.
+    if let Analyst::Shared(demo @ Cmd::Demo { .. }) = command {
+        return shared(demo);
+    }
     let _resources = crate::live::is_installed()
         .then(crate::bundle::unpack)
         .transpose()?;
@@ -246,6 +269,9 @@ pub fn run() -> Result<()> {
 
 fn shared(command: Cmd) -> Result<()> {
     match command {
+        Cmd::Demo { port } => return crate::demo::run(port),
+        #[cfg(analyst_host)]
+        Cmd::Doctor { json, sandbox } => return crate::doctor::run(json, sandbox),
         Cmd::Maintenance(command) => return command.run(),
         Cmd::Live(args) => args.run()?,
         Cmd::Sources(args) => args.run()?,

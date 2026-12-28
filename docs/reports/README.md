@@ -12,7 +12,7 @@
 
 Use Muse for research and Inkling for quick checks. The silver study shows why we preferred Muse’s judgement even though Inkling took about a third of the time.
 
-[One-page PDF](../../output/pdf/edgeforager-muse-vs-inkling-2026-12-21.pdf) · [Measurements and file fingerprints](2026-12-21-muse-vs-inkling.json) · [Configure local inference](../private-model.md)
+[One-page PDF](edgeforager-muse-vs-inkling-2026-12-21.pdf) · [Measurements and file fingerprints](2026-12-21-muse-vs-inkling.json) · [Configure local inference](../private-model.md)
 
 ## Hackathon evidence
 

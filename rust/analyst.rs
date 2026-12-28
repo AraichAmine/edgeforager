@@ -12,6 +12,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as B64};
 pub(crate) use guest::overview_instruments;
 pub use guest::worker;
 use model::Model;
+pub(crate) use model::llama_server;
 pub use model::{check_endpoint, gpu_model, model_reserve_bytes, models, probe, validate_route};
 pub use resources::resources;
 pub(crate) use resources::{TEMPERATURE_LIMIT, for_model};

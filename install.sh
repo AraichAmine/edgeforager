@@ -121,7 +121,11 @@ if (( $# == 0 )) || { (( $# == 1 )) && [[ "$1" == --upgrade || "$1" == --uninsta
   fi
   echo "EdgeForager installed for $os_label ($arch_label). Run ./setup.sh or use these commands in this terminal:"
   echo '  export PATH="$HOME/.local/share/edgeforager:$PATH"'
+  echo 'Try it offline without a profile or gateway:'
+  echo '  edgeforager demo'
+  echo 'For live research, run these commands after exiting the demo:'
   echo '  edgeforager setup'
+  echo '  edgeforager doctor'
   echo '  edgeforager dashboard'
   exit 0
 fi

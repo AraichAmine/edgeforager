@@ -52,11 +52,13 @@ jobs:
         run: |
           rustup update stable --no-self-update && rustup default stable
           bash deploy/release/macos-worker.sh
+      - name: Test default Mac checkout and bundled replay without the analyst feature
+        run: cargo test --locked --all-targets
       - name: Test native Apple silicon research and Telegram with isolated fixtures
         run: |
           export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/debug/edgeforager"
           cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test dashboard --test event_moves --test monitor --test collection --test replay --test onboarding
-          cargo test --locked --features macos-analyst --test live install_and_setup_are_separate
+          cargo test --locked --features macos-analyst --test live --test doctor --test demo
           target/debug/edgeforager alerts pair --help
           target/debug/edgeforager alerts test --help
 
