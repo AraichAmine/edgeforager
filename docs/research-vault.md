@@ -162,7 +162,8 @@ EdgeForager checks Linux available memory and applicable cgroup restrictions, th
 
 The following limits are application choices. They leave operating headroom and provide no guarantee against overheating.
 
-- Keep the larger of 8 GiB or 10% of effective memory available. Before a managed model starts, budget its local weight files plus 4 GiB extra. This estimate can differ from actual allocation.
+- On Linux and for managed models on macOS, keep the larger of 8 GiB or 10% of effective memory available. Before a managed model starts, budget its local weight files plus 4 GiB extra. This estimate can differ from actual allocation.
+- For [operator endpoints on macOS](macos.md#start-research), keep more than the larger of 2 GiB or 10% available, with 1 GiB extra at startup. Elevated macOS memory pressure blocks startup and stops active sessions. If the pressure reading is unavailable, the usual 8 GiB or 10% floor applies, plus the startup allowance.
 - Block startup at 75°C GPU or 80°C in a thermal zone. Sample about every three seconds while running. Stop at 80°C GPU or 85°C in a thermal zone, insufficient memory, or lost monitoring on the Spark.
 - Stop the owned inference process and close the active disposable research vault. An independent model server is disconnected from EdgeForager and left running. No fan, clock, system service or power setting is changed.
 - Research yields before new inference requests while the live scanner holds priority. A generation already in progress may finish late. An expired alert cannot be revived by a later price.

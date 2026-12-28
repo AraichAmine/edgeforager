@@ -203,6 +203,77 @@ fn sensors() -> (bool, Vec<f64>, Vec<f64>) {
     (dgx, gpu, zones)
 }
 
+#[cfg(target_os = "macos")]
+fn pressure_level() -> Option<u32> {
+    let output = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "kern.memorystatus_vm_pressure_level"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+#[cfg(any(target_os = "macos", test))]
+const GIB: u64 = 1 << 30;
+
+#[cfg(any(target_os = "macos", test))]
+fn mac_endpoint(mut sample: V, pressure: Option<u32>, start: bool) -> V {
+    // Operator servers can themselves be local. Count their current footprint
+    // through vm_stat and keep watching pressure as sandbox workers start.
+    let total = sample["memory_total_bytes"].as_u64().unwrap_or(0);
+    // Without pressure telemetry retain the original system floor.
+    if pressure.is_some() && total > 0 {
+        sample["memory_floor_bytes"] = json!((2 * GIB).max(total.div_ceil(10)));
+    }
+    let floor = sample["memory_floor_bytes"].as_u64().unwrap_or(8 * GIB);
+    let startup = floor.saturating_add(GIB);
+    sample["memory_start_bytes"] = json!(startup);
+    sample["memory_pressure_level"] = json!(pressure);
+    sample["memory_route"] = json!("external-openai");
+
+    let available = sample["memory_available_bytes"].as_u64();
+    let required = if start { startup } else { floor };
+    // kern.memorystatus_vm_pressure_level reports 1 for normal pressure.
+    // Always stop on warning, critical or an unrecognized level.
+    let elevated = pressure.is_some_and(|p| p != 1);
+    let why = if elevated || available.unwrap_or(0) <= required {
+        let amount = available.map_or_else(
+            || "unknown".into(),
+            |n| format!("{:.2} GiB", n as f64 / GIB as f64),
+        );
+        let problem = if elevated {
+            "Elevated macOS memory pressure"
+        } else {
+            "Not enough available memory"
+        };
+        Some(format!(
+            "{problem} for external-openai ({amount} available, more than {:.2} GiB and normal pressure required). Close memory-heavy apps and retry edgeforager resources.",
+            required as f64 / GIB as f64
+        ))
+    } else {
+        reason(&sample, 0, start).map(str::to_owned)
+    };
+    sample["safe_to_start"] = json!(why.is_none());
+    sample["reason"] = json!(why);
+    sample
+}
+
+pub(crate) fn for_model(sample: V, spec: &V) -> V {
+    #[cfg(target_os = "macos")]
+    if spec["backend"] == "external-openai" {
+        return mac_endpoint(sample, pressure_level(), true);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = spec;
+    sample
+}
+
 pub fn resources() -> Result<V> {
     let mem = memory();
     let floor = (8 << 30).max(mem.map_or(0, |m| m.0.div_ceil(10)));
@@ -225,15 +296,21 @@ pub fn resources() -> Result<V> {
     sample["safe_to_start"] = json!(why.is_none());
     Ok(sample)
 }
-fn running_alarm(initial: &V) -> Option<&'static str> {
+fn running_alarm(initial: &V) -> Option<String> {
     // A transient sysfs read failure or nvidia-smi timeout must be confirmed
     // immediately. Never retry a measured temperature or memory violation.
     for _ in 0..2 {
         let Ok(sample) = resources() else {
-            return Some("Resource monitoring failed");
+            return Some("Resource monitoring failed".into());
         };
+        #[cfg(target_os = "macos")]
+        if initial["memory_route"] == "external-openai" {
+            return mac_endpoint(sample, pressure_level(), false)["reason"]
+                .as_str()
+                .map(str::to_owned);
+        }
         if let Some(why) = reason(&sample, 0, false) {
-            return Some(why);
+            return Some(why.into());
         }
         let missing = initial["dgx_spark"] == true
             && ["gpu_sensors", "thermal_sensors"]
@@ -243,11 +320,11 @@ fn running_alarm(initial: &V) -> Option<&'static str> {
             return None;
         }
     }
-    Some("DGX temperature sensor disappeared")
+    Some("DGX temperature sensor disappeared".into())
 }
 pub(super) struct Guard {
     child: Arc<Mutex<Option<Child>>>,
-    trip: Arc<Mutex<Option<&'static str>>>,
+    trip: Arc<Mutex<Option<String>>>,
     stop: mpsc::Sender<()>,
     thread: Option<thread::JoinHandle<()>>,
 }
@@ -258,8 +335,13 @@ fn unload(child: &Mutex<Option<Child>>) {
     }
 }
 impl Guard {
-    pub fn new(reserve: u64) -> Result<Self> {
-        let initial = resources()?;
+    pub fn new(spec: &V, reserve: u64) -> Result<Self> {
+        let initial = for_model(resources()?, spec);
+        if initial["memory_route"] == "external-openai"
+            && let Some(why) = initial["reason"].as_str()
+        {
+            anyhow::bail!("{why}");
+        }
         if let Some(why) = reason(&initial, reserve, true) {
             anyhow::bail!(why);
         }
@@ -275,7 +357,7 @@ impl Guard {
                     Err(mpsc::RecvTimeoutError::Timeout)
                 ) {
                     let why = if crate::stopping() {
-                        Some("Model session interrupted")
+                        Some("Model session interrupted".into())
                     } else {
                         running_alarm(&initial)
                     };
@@ -299,8 +381,13 @@ impl Guard {
     }
     pub fn check(&self) -> Result<()> {
         ensure!(!crate::stopping(), "Model session interrupted");
-        if let Some(why) = *self.trip.lock().unwrap_or_else(|e| e.into_inner()) {
-            anyhow::bail!(why);
+        if let Some(why) = self
+            .trip
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref()
+        {
+            anyhow::bail!("{why}");
         }
         if let Some(p) = self
             .child
@@ -331,4 +418,56 @@ fn admission_reserves_memory_and_cooling_margin() {
     s["gpu_temperature_c"] = json!(74);
     assert!(reason(&s, 90, true).is_some());
     assert!(reason(&s, 89, true).is_none());
+}
+
+#[test]
+fn mac_endpoint_reserves_sandbox_headroom_and_enforces_runtime_floor() {
+    let sample = |available: u64| {
+        json!({"supported":true,"memory_total_bytes":16*GIB,
+        "memory_available_bytes":available,"memory_floor_bytes":8*GIB})
+    };
+    let blocked = mac_endpoint(sample(3 * GIB), Some(1), true);
+    assert_eq!(blocked["safe_to_start"], false);
+    let why = blocked["reason"].as_str().unwrap();
+    for detail in [
+        "external-openai",
+        "3.00 GiB available",
+        "3.00 GiB and normal pressure required",
+        "edgeforager resources",
+    ] {
+        assert!(why.contains(detail), "{why}");
+    }
+    let admitted = mac_endpoint(sample(3 * GIB + 1), Some(1), true);
+    assert_eq!(admitted["safe_to_start"], true);
+    assert_eq!(admitted["memory_start_bytes"], 3 * GIB);
+    assert_eq!(admitted["memory_floor_bytes"], 2 * GIB);
+    assert!(mac_endpoint(sample(2 * GIB + 1), Some(1), false)["reason"].is_null());
+    assert!(mac_endpoint(sample(2 * GIB), Some(1), false)["reason"].is_string());
+    let local = for_model(sample(5 * GIB), &json!({"backend":"llama-server"}));
+    assert_eq!(local["memory_floor_bytes"], 8 * GIB);
+    assert!(reason(&local, 0, false).is_some());
+    assert!(reason(&sample(12 * GIB), 4 * GIB, true).is_some());
+    assert!(reason(&sample(12 * GIB + 1), 4 * GIB, true).is_none());
+}
+
+#[test]
+fn mac_endpoint_requires_normal_pressure_and_valid_memory_samples() {
+    let mut s = json!({"supported":true,"memory_total_bytes":64*GIB,
+        "memory_floor_bytes":8*GIB,"memory_available_bytes":12*GIB});
+    for p in [0, 2, 4, 8] {
+        for start in [true, false] {
+            let r = mac_endpoint(s.clone(), Some(p), start);
+            assert!(r["reason"].as_str().unwrap().contains("pressure"));
+        }
+    }
+    let normal = mac_endpoint(s.clone(), Some(1), true);
+    assert_eq!(normal["memory_floor_bytes"], (64 * GIB).div_ceil(10));
+    s["memory_available_bytes"] = json!(7 * GIB);
+    assert_eq!(
+        mac_endpoint(s.clone(), None, false)["memory_floor_bytes"],
+        8 * GIB
+    );
+    assert!(mac_endpoint(s.clone(), None, false)["reason"].is_string());
+    s["memory_available_bytes"] = V::Null;
+    assert!(mac_endpoint(s, Some(1), false)["reason"].is_string());
 }
