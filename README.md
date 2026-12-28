@@ -27,6 +27,8 @@ Open [the demo](http://127.0.0.1:18896/) and see why a move from **40¢ to 47¢*
 
 ## Install and get started
 
+**Windows 11.** Extract the source ZIP and double-click `Install.cmd` in its root folder. The [experimental WSL 2 installer](docs/wsl.md) sets up Ubuntu, Docker Engine and OpenShell. Start with the model-free watch or [try Inkling 2 Mini on an RTX Spark](docs/wsl.md#try-inkling-2-mini).
+
 Use Bash or zsh on **Linux x64, Linux ARM64 or Apple silicon**. [Check platform requirements](#native-support). If you’re upgrading from the older quote monitor, [stop it first](docs/desktop.md#upgrading-from-the-older-quote-only-dashboard).
 
 Install the stable release in your account. The installer checks the download. Run each line separately and repeat the PATH line in new terminals.
@@ -141,7 +143,7 @@ Four minutes later, the analyst sent the [Telegram alert](docs/telegram.md) belo
 | Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Supported | [Linux gateway](docs/getting-started.md#prepare-for-analyst-scans) |
 | macOS | Apple silicon (ARM64) | Supported | [Local Mac gateway and coreutils](docs/macos.md) |
 | macOS | Intel x64 | Unsupported | No installer |
-| Windows | All processors | Unsupported | No installer |
+| Windows 11 via WSL 2 | ARM64 tested, x64 unverified | Experimental | [Windows installer](docs/wsl.md) |
 
 - **Works offline** with the bundled replay data, planning tools and saved research. [34 public data sources](docs/sources.md) need network access.
 - **Live scans** need a connected OpenShell gateway. Apple silicon runs the sandboxes locally without a separate Linux computer. Model-backed research also needs a [configured model](docs/private-model.md). The starter price watch needs no model.

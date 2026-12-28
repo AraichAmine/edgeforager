@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Features and dashboard](features.md) · [FAQ](faq.md) · [Troubleshooting](#troubleshooting)
 
-Start with a Polymarket and Kalshi watch on your own computer. The private analyst runs on Linux and [Apple silicon Macs](macos.md). Intel Macs and Windows are unsupported. The [standard installer](../README.md#install-and-get-started) provides the complete package on both. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
+Start with a Polymarket and Kalshi watch on your own computer. On Windows 11, follow the [experimental WSL 2 instructions](wsl.md). On Linux and [Apple silicon Macs](macos.md), the [standard installer](../README.md#install-and-get-started) provides the complete package. Intel Macs are unsupported. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
 
 | Your environment | Where to start | What to look for |
 |---|---|---|

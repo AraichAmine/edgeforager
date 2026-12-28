@@ -15,6 +15,51 @@ const BINARIES: [&str; 3] = [
     "edgeforager-macos-arm64",
 ];
 const TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+const WINDOWS: &str = "edgeforager-windows.cmd";
+
+// The release asset carries the same scripts as the checkout and the
+// checksum-pinned Linux installer. No source tree or Rust needed on Windows.
+fn windows_installer(installer: &str) -> Result<String> {
+    let template = include_str!("../../Install.cmd");
+    let marker = "# @release-files@";
+    ensure!(
+        template.matches(marker).count() == 1,
+        "Missing Windows bundle marker"
+    );
+    let mut files = String::new();
+    for (name, body) in [
+        (
+            "deploy/windows/bootstrap.sh",
+            include_str!("../windows/bootstrap.sh"),
+        ),
+        (
+            "deploy/windows/setup.sh",
+            include_str!("../windows/setup.sh"),
+        ),
+        (
+            "deploy/windows/start.sh",
+            include_str!("../windows/start.sh"),
+        ),
+        ("deploy/wsl.sh", include_str!("../wsl.sh")),
+        (
+            "policies/agent.yaml",
+            include_str!("../../policies/agent.yaml"),
+        ),
+        ("install.sh", installer),
+    ] {
+        ensure!(
+            !body
+                .lines()
+                .any(|s| s.starts_with("'@") || s == "EF_FILE_END"),
+            "Reserved delimiter in {name}"
+        );
+        files.push_str(&format!("$files['{name}'] = @'\n{body}\n'@\n"));
+    }
+    Ok(template
+        .replace(marker, &files)
+        .replace('\r', "")
+        .replace('\n', "\r\n"))
+}
 
 #[derive(Parser)]
 enum Action {
@@ -61,6 +106,7 @@ fn prepare(folder: &Path, repo: &str, tag: &str) -> Result<()> {
     for (asset, sha) in &hashes {
         script = script.replace(&format!("@{asset}@"), sha);
     }
+    fs::write(folder.join(WINDOWS), windows_installer(&script)?)?;
     fs::write(folder.join("install.sh"), script)?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut fonts = Vec::new();
@@ -77,7 +123,7 @@ fn prepare(folder: &Path, repo: &str, tag: &str) -> Result<()> {
         notices.push_str(&fs::read_to_string(path)?);
     }
     fs::write(folder.join("LICENSES.txt"), notices)?;
-    for name in ["install.sh", "LICENSES.txt"] {
+    for name in ["install.sh", WINDOWS, "LICENSES.txt"] {
         hashes.push((name, digest(&folder.join(name))?));
     }
     let sums: String = hashes
@@ -268,7 +314,12 @@ fn strict_release_inputs_and_pinned_assets() -> Result<()> {
         assert!(scripts.contains(&digest(&root.join(name))?));
     }
     let sums = fs::read_to_string(root.join("SHA256SUMS"))?;
-    assert_eq!(sums.lines().count(), 5);
+    let windows = fs::read_to_string(root.join(WINDOWS))?.replace('\r', "");
+    assert!(windows.contains(&scripts));
+    assert!(windows.contains("WORKDIR /sandbox"));
+    assert!(!windows.contains("@release-files@"));
+    assert!(windows_installer("line\n'@\n").is_err());
+    assert_eq!(sums.lines().count(), 6);
     for line in sums.lines() {
         let (hash, name) = line.split_once("  ").unwrap();
         assert_eq!(digest(&root.join(name))?, hash);
