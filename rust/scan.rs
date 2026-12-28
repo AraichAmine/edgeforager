@@ -559,6 +559,12 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
         "Memory pressure"
     } else if msg.contains("No requested instruments") {
         "No instruments returned"
+    } else if err
+        .root_cause()
+        .to_string()
+        .contains("Model output token limit reached")
+    {
+        "Model output token limit reached"
     } else if msg.contains("context window exceeded") {
         "Model context exceeded"
     } else if err.root_cause().to_string() == analyst::TEMPERATURE_LIMIT {
