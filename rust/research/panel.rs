@@ -81,7 +81,7 @@ impl Panel {
         Ok(panel)
     }
 
-    fn check(&self) -> Result<()> {
+    pub(super) fn check(&self) -> Result<()> {
         ensure!(!self.instrument.trim().is_empty(), "Missing instrument");
         ensure!(
             self.direction == 1 || (self.change() && self.direction == -1),

@@ -33,6 +33,20 @@ Manual studies use the existing OpenShell turn allowance of up to 30 minutes per
 
 The host prints the private study directory under `~/.edgeforager/state/research/`. Read `report.json` for the model notes, measured results, coverage and supervisor check. `frozen.json` lists the exact rules the host accepted. `resources.json` records memory headroom and peak temperatures. Treat worker text as untrusted, including any commands or links it contains. Reports can include your private question.
 
+### Retry a failed review
+
+After all manual study drafts are ready, the host saves a private `pending-review.json` in the study directory. The reviewer gets the discovery evidence and drafts in a fresh read-only sandbox. It is asked for three short bullets covering the conclusion, strongest objection and a follow-up test.
+
+If the reviewer fails, use the exact command printed in the error. For example, replace `study-ABC123` with the study ID from your run.
+
+```bash
+./edgeforager research --retry-review study-ABC123
+```
+
+Retrying calls only the reviewer with the saved model ID, question, evidence and drafts. It may incur provider charges. The original cutoff and holdout are preserved. Keep the same data directory and model configuration. A retry cannot override the study options or replace a completed report. The host removes the checkpoint after saving the report.
+
+An output token limit means the provider cut off the answer. Check the model's output allowance before retrying. Increasing the context window alone may have no effect. If a researcher fails before all drafts are ready, start a new study. Scheduled studies retain their existing time limits and do not create retry checkpoints.
+
 ## Review and recall
 
 A second session of the same local model reviews the analyst's draft and discovery measurements in a fresh read-only OpenShell C sandbox. It has no access to the research workspace, personal OpenClaw profile or reserved outcomes. Both sessions can make the same error. Use the host measurements to check their claims. Automatic studies can finish without review when the live scan needs the machine. The report records this explicitly.

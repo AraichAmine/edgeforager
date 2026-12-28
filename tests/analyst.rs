@@ -122,6 +122,47 @@ enum Case {
     Comparison,
 }
 
+fn chat_request(server: &Server) -> (tiny_http::Request, V) {
+    let health = server
+        .recv_timeout(Duration::from_secs(120))
+        .unwrap()
+        .expect("missing model health request");
+    assert_eq!(health.method(), &Method::Get);
+    assert_eq!(health.url(), "/v1/models");
+    health
+        .respond(Response::from_string(r#"{"data":[{"id":"offline"}]}"#))
+        .unwrap();
+    let mut req = server
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .expect("missing chat request");
+    assert_eq!(req.method(), &Method::Post);
+    assert_eq!(req.url(), "/v1/chat/completions");
+    assert!(
+        req.headers().iter().any(
+            |h| h.field.equiv("Authorization") && h.value.as_str() == "Bearer host-only-marker"
+        )
+    );
+    let data: V = serde_json::from_reader(req.as_reader()).unwrap();
+    assert_eq!(data["model"], "offline");
+    assert!(!data.to_string().contains("host-only-marker"));
+    (req, data)
+}
+
+fn reply(req: tiny_http::Request, delta: V, finish: &str) {
+    let chunk = |delta: V, finish: V| json!({"id":"cmpl-123","object":"chat.completion.chunk","created":1750000000,"model":"offline","choices":[{"index":0,"delta":delta,"finish_reason":finish}]});
+    let raw = format!(
+        "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+        chunk(delta, V::Null),
+        chunk(json!({}), json!(finish))
+    );
+    req.respond(
+        Response::from_string(raw)
+            .with_header(Header::from_bytes("Content-Type", "text/event-stream").unwrap()),
+    )
+    .unwrap();
+}
+
 fn fixture(server: Server, case: Case) {
     let custom = case != Case::Default;
     // First ask OpenClaw to execute the read-only Rust check. Then cite the
@@ -134,27 +175,7 @@ fn fixture(server: Server, case: Case) {
         Case::Comparison => 8,
     };
     for turn in 0..turns {
-        let health = server
-            .recv_timeout(Duration::from_secs(120))
-            .unwrap()
-            .expect("missing model health request");
-        assert_eq!(health.method(), &Method::Get);
-        assert_eq!(health.url(), "/v1/models");
-        health
-            .respond(Response::from_string(r#"{"data":[{"id":"offline"}]}"#))
-            .unwrap();
-        let mut req = server
-            .recv_timeout(Duration::from_secs(10))
-            .unwrap()
-            .expect("missing chat request");
-        assert_eq!(req.method(), &Method::Post);
-        assert_eq!(req.url(), "/v1/chat/completions");
-        assert!(req.headers().iter().any(
-            |h| h.field.equiv("Authorization") && h.value.as_str() == "Bearer host-only-marker"
-        ));
-        let data: V = serde_json::from_reader(req.as_reader()).unwrap();
-        assert_eq!(data["model"], "offline");
-        assert!(!data.to_string().contains("host-only-marker"));
+        let (req, data) = chat_request(&server);
         let planning = custom && turn < 2;
         assert_eq!(
             data.to_string().contains("independent mandate verifier"),
@@ -222,17 +243,7 @@ fn fixture(server: Server, case: Case) {
                 "tool_calls",
             )
         };
-        let chunk = |delta: V, finish: V| json!({"id":"cmpl-123","object":"chat.completion.chunk","created":1750000000,"model":"offline","choices":[{"index":0,"delta":delta,"finish_reason":finish}]});
-        let raw = format!(
-            "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
-            chunk(delta, V::Null),
-            chunk(json!({}), json!(finish))
-        );
-        req.respond(
-            Response::from_string(raw)
-                .with_header(Header::from_bytes("Content-Type", "text/event-stream").unwrap()),
-        )
-        .unwrap();
+        reply(req, delta, finish);
     }
 }
 
@@ -455,4 +466,122 @@ fn resources_follow_the_selected_endpoint_without_contacting_it() {
             managed["memory_floor_bytes"]
         );
     }
+}
+
+#[test]
+fn retry_review_rejects_new_study_options() {
+    let dir = tempfile::tempdir().unwrap();
+    for (flag, value) in [
+        ("--agents", "2"),
+        ("--rounds", "1"),
+        ("--question", "other"),
+        ("--panel", "panel.json"),
+        ("--as-of", "2026-12-05T00:47:00Z"),
+        ("--holdout-from", "2026-12-05T00:46:00Z"),
+        ("--model", "another"),
+    ] {
+        let out = command(
+            dir.path(),
+            &["research", "--retry-review", "study-abc123", flag, value],
+        );
+        assert_eq!(out.status.code(), Some(2), "{flag}");
+    }
+    assert!(!dir.path().join("state").exists());
+}
+
+#[test]
+#[ignore = "requires an active OpenShell gateway and the OpenClaw image"]
+fn failed_review_can_resume_without_repeating_research() {
+    let server = Server::http(("127.0.0.1", 0)).unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let catalog = json!({"desk":{"role":"chat","backend":"external-openai","display_name":"synthetic","alias":"offline","base_url":format!("http://127.0.0.1:{port}"),"api_key":"host-only-marker","context_window":32768,"max_tokens":4096}});
+    fs::write(home.join("models.local.json"), catalog.to_string()).unwrap();
+    let setup = command(
+        home,
+        &[
+            "setup",
+            "--non-interactive",
+            "--model",
+            "desk",
+            "--markets",
+            "crypto",
+            "--no-decision-model",
+        ],
+    );
+    assert!(setup.status.success(), "{setup:?}");
+    let handle = std::thread::spawn(move || {
+        // Exactly two researchers, then one truncated and one successful review.
+        for turn in 0..8 {
+            let (req, data) = chat_request(&server);
+            let reviewer = turn >= 4;
+            assert_eq!(data.to_string().contains("three short bullets"), reviewer);
+            if turn % 2 == 0 {
+                let name = if reviewer { "challenge" } else { "study" };
+                let args = json!({"path":format!("/sandbox/inputs/{name}.json")}).to_string();
+                reply(
+                    req,
+                    json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_read","type":"function","function":{"name":"read","arguments":args}}]}),
+                    "tool_calls",
+                );
+            } else {
+                if reviewer {
+                    let body = data.to_string();
+                    assert!(body.contains("draft 1") && body.contains("draft 3"));
+                }
+                let text = match turn {
+                    5 => "private partial output".to_owned(),
+                    7 => "Independent review complete".to_owned(),
+                    _ => format!("draft {turn}"),
+                };
+                reply(
+                    req,
+                    json!({"role":"assistant","content":text}),
+                    if turn == 5 { "length" } else { "stop" },
+                );
+            }
+        }
+    });
+    let failed = command(
+        home,
+        &[
+            "research",
+            "--agents",
+            "2",
+            "--as-of",
+            "2026-12-05T00:47:00Z",
+        ],
+    );
+    let err = String::from_utf8_lossy(&failed.stderr);
+    assert!(
+        !failed.status.success() && err.contains("output token limit"),
+        "{err}"
+    );
+    assert!(!err.contains("private partial output"));
+    let id = err
+        .split("--retry-review ")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap();
+    let study = home.join("state/research").join(id);
+    let read =
+        |name: &str| serde_json::from_slice::<V>(&fs::read(study.join(name)).unwrap()).unwrap();
+    let pending = read("pending-review.json");
+    assert!(!study.join("report.json").exists());
+    let board = read("board-1-1.json");
+    let retry = ["research", "--retry-review", id];
+    let resumed = command(home, &retry);
+    assert!(resumed.status.success(), "{resumed:?}");
+    handle.join().unwrap();
+    let report = read("report.json");
+    assert_eq!(report["review"]["text"], "Independent review complete");
+    assert_eq!(report["contributions"], pending["notes"]);
+    assert_eq!(report["runtime"]["sessions"], 3);
+    assert_eq!(report["discovery"], pending["manifest"]);
+    assert_eq!(board, read("board-1-1.json"));
+    assert!(!study.join("pending-review.json").exists());
+    assert!(!command(home, &retry).status.success());
 }
