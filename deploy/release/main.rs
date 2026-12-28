@@ -80,6 +80,15 @@ fn prepare(folder: &Path, repo: &str, tag: &str) -> Result<()> {
     for name in ["install.sh", "LICENSES.txt"] {
         hashes.push((name, digest(&folder.join(name))?));
     }
+    let mut formula = include_str!("edgeforager.rb.in")
+        .replace("@TAG@", tag)
+        .replace("@VERSION@", &tag[1..])
+        .replace("@REPO@", repo);
+    for (name, sha) in &hashes {
+        formula = formula.replace(&format!("@{name}@"), sha);
+    }
+    fs::write(folder.join("edgeforager.rb"), formula)?;
+    hashes.push(("edgeforager.rb", digest(&folder.join("edgeforager.rb"))?));
     let sums: String = hashes
         .into_iter()
         .map(|(name, sha)| format!("{sha}  {name}\n"))
@@ -200,6 +209,8 @@ fn test_install(binary: &Path) -> Result<()> {
         &["alerts", "test", "--help"],
         &["upgrade", "--help"],
         &["models", "list"],
+        &["status", "--json"],
+        &["mandates", "preview", "semiconductors", "--json"],
         &[
             "setup",
             "--non-interactive",
@@ -208,12 +219,26 @@ fn test_install(binary: &Path) -> Result<()> {
             "--model",
             "inkling-2-mini",
         ],
+        &["mandates", "install", "semiconductors"],
         &["collect", "--dry-run"],
         &["dashboard", "--terminal"],
         &["alerts", "status"],
     ] {
         run(args)?;
     }
+    // Exercise the packaged analyst across a profile migration, with no checkout.
+    let restored = home.join("restored");
+    run(&["backup"])?;
+    run(&[
+        "rollback",
+        "--to",
+        restored.to_str().context("Invalid temporary path")?,
+    ])?;
+    ensure!(
+        digest(&profile.join("mandates.json"))? == digest(&restored.join("mandates.json"))?
+            && fs::read_to_string(restored.join("state/research-mode.json"))? == r#""stopped""#,
+        "Profile recovery changed the mandate roster or started research"
+    );
     // The remaining checks must succeed without access to a downloader.
     fs::write(home.join("gh"), "#!/bin/sh\nexit 1\n")?;
     let saved = profile.join("profile.json");
@@ -268,7 +293,13 @@ fn strict_release_inputs_and_pinned_assets() -> Result<()> {
         assert!(scripts.contains(&digest(&root.join(name))?));
     }
     let sums = fs::read_to_string(root.join("SHA256SUMS"))?;
-    assert_eq!(sums.lines().count(), 5);
+    assert_eq!(sums.lines().count(), 6);
+    let formula = fs::read_to_string(root.join("edgeforager.rb"))?;
+    assert!(formula.contains(&format!("org/repo/releases/download/{TAG}/")));
+    for name in ["edgeforager-macos-arm64", "LICENSES.txt"] {
+        assert!(formula.contains(&digest(&root.join(name))?));
+    }
+    assert!(!formula.contains('@'));
     for line in sums.lines() {
         let (hash, name) = line.split_once("  ").unwrap();
         assert_eq!(digest(&root.join(name))?, hash);

@@ -41,6 +41,11 @@ pub(super) fn installed_exe() -> Result<PathBuf> {
 
 impl Maintenance {
     pub fn run(self) -> Result<()> {
+        #[cfg(analyst_host)]
+        ensure!(
+            !env::current_exe()?.ends_with("bin/edgeforager"),
+            "Use your package manager to upgrade or remove EdgeForager"
+        );
         let exe = installed_exe()?;
         match self {
             Self::Uninstall => {

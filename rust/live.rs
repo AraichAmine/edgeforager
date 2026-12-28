@@ -20,7 +20,10 @@ use wait_timeout::ChildExt;
 
 #[cfg(analyst_host)]
 pub fn is_installed() -> bool {
+    // Debian and Homebrew install the executable under bin/. They need the
+    // embedded resources too, but only the per-user installer owns upgrades.
     maintenance::installed_exe().is_ok()
+        || std::env::current_exe().is_ok_and(|p| p.ends_with("bin/edgeforager"))
 }
 
 #[cfg(not(analyst_host))]
