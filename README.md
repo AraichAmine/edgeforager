@@ -146,7 +146,7 @@ edgeforager setup
 edgeforager dashboard
 ```
 
-Keep the terminal open. Live scans need a [connected OpenShell gateway](https://tunedtensor.com/edgeforager/docs#setup). On Apple silicon, run `brew install coreutils` and use a local gateway. In a second terminal, run `openshell status -o json` and look for `connected`.
+Keep the terminal open. Live scans need a [connected OpenShell gateway](https://tunedtensor.com/edgeforager/docs#setup). In a second terminal, run `openshell status -o json` and look for `connected`. On Apple silicon, install `coreutils` with Homebrew and [check that your local gateway can start a sandbox](docs/macos.md#prepare-for-local-scans) before the first scan.
 
 Open [the local dashboard](http://127.0.0.1:18895/) and choose **Findings → Start research**. [Monitor the run](https://tunedtensor.com/edgeforager/docs#monitor) in **Activity → Latest checks**. The starter watch records a baseline on its first scan. Look under **Profile settings → Alerts** for later price moves.
 
