@@ -42,6 +42,17 @@ test("market closure and failures show the previous fresh decision separately", 
   assert.doesNotMatch(deferred.detail, /Invalid Date/);
 });
 
+test("gateway failures point to OpenShell, even for a provider-only watch", () => {
+  const run = { status: "Collection failed", category: "OpenShell gateway unavailable" };
+  for (const sample of [run, { ...run, provider_check: { received: 0, requested: 1 } }]) {
+    const row = result(sample);
+    assert.equal(row.gateway, true);
+    assert.match(row.detail, /openshell status -o json/);
+    assert.doesNotMatch(row.detail, /feeds/i);
+  }
+  assert.equal(result({ status: "Collection failed" }).gateway, undefined);
+});
+
 test("a price check without a decision reports its own counts", () => {
   const event_moves = { compared: 42, triggered: 0, thin: 3, sent: 0 };
   const row = result({ status: "Completed", event_moves }, check);

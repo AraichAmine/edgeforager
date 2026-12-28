@@ -84,7 +84,18 @@ fn switching_chat_models_preserves_settings_and_requires_hosted_consent() {
         "--bedrock-region",
     );
     assert_eq!(profile(), original);
+    let weights = home.join("Models/Chat/Inkling-2-Mini/Inkling-2-Mini-NVFP4.gguf");
+    fs::create_dir_all(weights.parent().unwrap()).unwrap();
     for id in ["bedrock-ergo", "bedrock-oss-20b", "inkling-2-mini"] {
+        if id == "inkling-2-mini" {
+            let before = profile();
+            refused(&["models", "use", id], "not installed");
+            assert_eq!(profile(), before);
+            fs::write(&weights, []).unwrap();
+            refused(&["models", "use", id], "not installed");
+            assert_eq!(profile(), before);
+            fs::write(&weights, b"catalog fixture").unwrap();
+        }
         success(&["models", "use", id]);
         let mut expected = original.clone();
         expected["active_chat_model"] = json!(id);

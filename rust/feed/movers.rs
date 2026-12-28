@@ -305,7 +305,7 @@ fn pages(
 }
 // Fixed topics only. Neither the qualifying contracts nor watch settings
 // affect which queries we send. Give every topic a turn before retrying.
-const NEWS_TOPICS: [&str; 5] = [
+pub(crate) const NEWS_TOPICS: [&str; 5] = [
     "election OR senate OR presidential OR governor",
     "geopolitics OR ceasefire OR sanctions OR tariffs OR diplomacy",
     "OpenAI OR Anthropic OR Gemini OR DeepSeek OR OpenRouter",

@@ -291,3 +291,46 @@ fn stock_benchmarks_are_bounded_and_legacy_plans_stay_stable() {
     ok(h, &["collection", "--benchmark", "qqq"]);
     assert_eq!(preview(h), legacy);
 }
+
+#[cfg(analyst_host)]
+#[test]
+fn watch_preview_uses_enabled_public_plans_even_while_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = dir.path();
+    ok(h, &["setup", "--non-interactive"]);
+    let path = h.join("mandates.json");
+    let mut roster: V = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    roster[0]["name"] = json!("PRIVATE NAME");
+    roster[0]["question"] = json!("PRIVATE QUESTION");
+    let mut other = roster[0].clone();
+    other["id"] = json!("second");
+    roster.as_array_mut().unwrap().push(other);
+    fs::write(&path, roster.to_string()).unwrap();
+    let mode = h.join("state/research-mode.json");
+    fs::write(&mode, r#""stopped""#).unwrap();
+    let preview = |extra: &[&str]| {
+        let output = ok(h, &[&["watch", "--dry-run"][..], extra].concat());
+        assert!(!output.contains("PRIVATE"));
+        serde_json::from_str::<V>(&output).unwrap()
+    };
+    let plans = preview(&[]);
+    assert_eq!(plans.as_array().unwrap().len(), 1);
+    assert_eq!(plans[0]["venues"], json!(["Polymarket", "Kalshi"]));
+    assert_eq!(plans[0]["base"], false);
+    assert_eq!(plans[0]["google_news_topics"].as_array().unwrap().len(), 5);
+    assert_eq!(preview(&["--asset-class", "crypto"])[0]["base"], true);
+    let single = cmd(h, &["collect", "--dry-run"]);
+    assert!(String::from_utf8_lossy(&single.stderr).contains("watch --dry-run"));
+    assert_eq!(
+        serde_json::from_slice::<V>(&single.stdout).unwrap()["base"],
+        true
+    );
+    for m in roster.as_array_mut().unwrap() {
+        m["enabled"] = json!(false);
+    }
+    fs::write(&path, roster.to_string()).unwrap();
+    assert_eq!(preview(&[]), json!([]));
+    assert_eq!(fs::read_to_string(mode).unwrap(), r#""stopped""#);
+    assert!(!h.join("state/watch.lock").exists());
+    assert!(!h.join("state/audit/mandate_runs.jsonl").exists());
+}

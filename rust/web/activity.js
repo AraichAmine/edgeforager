@@ -41,6 +41,13 @@ function alertOutcome(check) {
 // attribute an older alert to a new check, or a past decision to a failed run.
 function activityResult(run, check) {
   if (!run && !check) return { label: "No checks yet", detail: "Waiting for the first recorded check." };
+  if (run?.category === "OpenShell gateway unavailable") {
+    return {
+      label: run.category, tone: "neutral", gateway: true,
+      detail: "Run openshell status -o json on the research host. Connect a local HTTPS gateway, then restart research.",
+      report: run.last_fresh_card, previous: true,
+    };
+  }
   if (run?.provider_check) {
     const {received, requested} = run.provider_check;
     const complete = run.status === "Completed";
@@ -159,7 +166,7 @@ function renderActivity(data) {
       const title = result.previous ? "Previous decision" : "View decision";
       add(action, "a", title + " →", "report-link").href = "#/reports/" + encodeURIComponent(result.report);
       if (result.previous && run.last_fresh) add(action, "small", activityTime(run.last_fresh));
-    } else if (run?.feed_errors || run?.status === "Collection failed" || run?.missing?.length) {
+    } else if (!result.gateway && (run?.feed_errors || run?.status === "Collection failed" || run?.missing?.length)) {
       add(action, "a", "Check feeds →", "report-link").href = "#/collection";
     }
   }

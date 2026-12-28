@@ -70,12 +70,23 @@ fn mac_gateway() -> Result<&'static str> {
     Ok(ENDPOINT.get_or_init(|| endpoint))
 }
 
+#[derive(Debug)]
+pub(crate) struct GatewayUnavailable;
+
+impl std::fmt::Display for GatewayUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OpenShell gateway unavailable")
+    }
+}
+
 pub(crate) fn openshell(seconds: u64) -> Result<Command> {
     let mut cmd = cli(seconds);
     cmd.stdin(Stdio::null());
     #[cfg(target_os = "macos")]
-    cmd.env_remove("OPENSHELL_GATEWAY_INSECURE")
-        .env("OPENSHELL_GATEWAY_ENDPOINT", mac_gateway()?);
+    cmd.env_remove("OPENSHELL_GATEWAY_INSECURE").env(
+        "OPENSHELL_GATEWAY_ENDPOINT",
+        mac_gateway().context(GatewayUnavailable)?,
+    );
     Ok(cmd)
 }
 

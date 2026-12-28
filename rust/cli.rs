@@ -284,6 +284,12 @@ fn shared(command: Cmd) -> Result<()> {
             let settings = Settings::load()?;
             let p = settings.plan(&asset_class, true)?;
             if dry_run {
+                #[cfg(analyst_host)]
+                if asset_class.is_empty() && home().join("mandates.json").exists() {
+                    eprintln!(
+                        "This previews a single collection from Main research, even when paused. Use edgeforager watch --dry-run for enabled mandates."
+                    );
+                }
                 println!("{}", serde_json::to_string_pretty(&p)?)
             } else {
                 #[cfg(analyst_host)]

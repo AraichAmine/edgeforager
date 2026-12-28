@@ -9,7 +9,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 #[cfg(analyst_host)]
-pub(crate) use movers::NewsCoverage;
+pub(crate) use movers::{NEWS_TOPICS, NewsCoverage};
 use rayon::prelude::*;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{Value as V, json};

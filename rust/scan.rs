@@ -41,6 +41,9 @@ pub struct Run {
 }
 #[derive(Args)]
 pub struct Watch {
+    /// Print distinct public plans for enabled mandates without starting research.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
     #[arg(long, default_value = "")]
     asset_class: String,
     #[arg(long,value_parser=clap::value_parser!(u64).range(1..=86400))]
@@ -390,6 +393,7 @@ pub fn run(a: Run) -> Result<()> {
     live(
         &p,
         &Watch {
+            dry_run: false,
             asset_class: a.asset_class,
             interval: None,
             cycles: 1,
@@ -400,6 +404,28 @@ pub fn run(a: Run) -> Result<()> {
         },
         false,
     )
+}
+
+pub fn preview_watch(a: &Watch) -> Result<()> {
+    profile()?;
+    let plans = if a.asset_class.is_empty() {
+        schedule::public_plans()?
+    } else {
+        vec![Settings::load()?.plan(&a.asset_class, true)?]
+    };
+    let mut preview = Vec::new();
+    for plan in plans {
+        let mut public = serde_json::to_value(&plan)?;
+        if plan.event_moves() {
+            public["venues"] = json!(["Polymarket", "Kalshi"]);
+            if plan.event_news() {
+                public["google_news_topics"] = json!(crate::feed::NEWS_TOPICS);
+            }
+        }
+        preview.push(public);
+    }
+    println!("{:#}", json!(preview));
+    Ok(())
 }
 
 pub fn watch(a: Watch) -> Result<()> {
@@ -525,7 +551,9 @@ fn cool_before_turn() -> Result<()> {
 
 fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
     let msg = err.to_string();
-    let category = if msg.contains("Not enough available memory") {
+    let category = if err.is::<analyst::GatewayUnavailable>() {
+        "OpenShell gateway unavailable"
+    } else if msg.contains("Not enough available memory") {
         "Memory pressure"
     } else if msg.contains("No requested instruments") {
         "No instruments returned"
@@ -569,6 +597,17 @@ fn attempt_status(row: &V, captured: bool) -> &'static str {
         None if row["invalid_output"] == true => "Validation failed",
         None => "Completed",
     }
+}
+
+#[test]
+fn gateway_failure_retains_only_the_safe_category() {
+    let err = anyhow::anyhow!("sensitive endpoint")
+        .context(analyst::GatewayUnavailable)
+        .context("collector");
+    let row = failure(1, &err, false);
+    assert_eq!(row["category"], "OpenShell gateway unavailable");
+    assert_eq!(attempt_status(&row, false), "Collection failed");
+    assert!(!row.to_string().contains("sensitive endpoint"));
 }
 
 #[test]
@@ -843,7 +882,12 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         manager = None;
                         failed = true;
                         eprintln!("Cycle failed. {err:#}");
-                        ("errors", failure(count, &err, bundle.is_ok()))
+                        // Shared observations are borrowed. Keep the original error
+                        // chain for classification instead of the formatted copy.
+                        (
+                            "errors",
+                            failure(count, bundle.err().unwrap_or(&err), bundle.is_ok()),
+                        )
                     }
                 };
                 row["collection_cycle"] = json!(capture);
