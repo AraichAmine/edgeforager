@@ -160,6 +160,13 @@ fn require_model(id: &str, switching: bool) -> Result<bool> {
             "Model {id} is not installed. Choose a READY model from models list or install its weights first."
         );
     }
+    #[cfg(target_os = "macos")]
+    if m["backend"] == "external-openai" {
+        let sample = analyst::for_model(analyst::resources()?, m);
+        if let Some(why) = sample["reason"].as_str() {
+            eprintln!("Warning: {why}");
+        }
+    }
     if m["backend"] == "bedrock" {
         eprintln!(
             "Bedrock sends private prompts and tool results to AWS. Charges may apply. Each run requires --bedrock-region."
@@ -372,7 +379,11 @@ pub(super) fn run(command: Cmd) -> Result<()> {
         Cmd::Run(a) => scan::run(a)?,
         Cmd::MetalReference => collection::metal_reference()?,
         Cmd::Watch(a) => scan::watch(a)?,
-        Cmd::Resources => println!("{:#}", analyst::resources()?),
+        Cmd::Resources => {
+            let p = profile().unwrap_or_default();
+            let sample = analyst::model_resources(p["active_chat_model"].as_str())?;
+            println!("{sample:#}");
+        }
         Cmd::Dashboard {
             terminal,
             limit,

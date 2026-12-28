@@ -382,7 +382,7 @@ fn execute(
         }
     }
     let manifest = result?;
-    let resources = analyst::resources()?;
+    let resources = analyst::model_resources(Some(&model))?;
     save_json(dir.join("resources.json"), &resources)?;
     // Both sessions have closed. Freeze the rule before scoring the holdout.
     let frozen = dir.join("frozen.json");

@@ -416,3 +416,43 @@ fn archive(case: Case) {
         assert!(!log.contains(marker));
     }
 }
+
+#[test]
+fn resources_follow_the_selected_endpoint_without_contacting_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let endpoint = json!({"role":"chat","backend":"external-openai","display_name":"synthetic","alias":"offline","base_url":"http://127.0.0.1:1","context_window":32768,"api_key":"must-not-leak"});
+    fs::write(
+        home.join("models.local.json"),
+        json!({"desk":endpoint}).to_string(),
+    )
+    .unwrap();
+    let read = |id: &str| {
+        fs::write(
+            home.join("profile.json"),
+            json!({"active_chat_model":id}).to_string(),
+        )
+        .unwrap();
+        let out = command(home, &["resources"]);
+        assert!(out.status.success());
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("must-not-leak"));
+        serde_json::from_slice::<V>(&out.stdout).unwrap()
+    };
+    let managed = read("inkling-2-mini");
+    let external = read("desk");
+    assert!(managed["memory_floor_bytes"].as_u64().unwrap() >= 8 << 30);
+    assert!(managed["memory_route"].is_null());
+    if cfg!(target_os = "macos") {
+        assert_eq!(external["memory_route"], "external-openai");
+        assert_eq!(
+            external["memory_start_bytes"],
+            external["memory_floor_bytes"].as_u64().unwrap() + (1 << 30)
+        );
+    } else {
+        assert!(external["memory_route"].is_null());
+        assert_eq!(
+            external["memory_floor_bytes"],
+            managed["memory_floor_bytes"]
+        );
+    }
+}

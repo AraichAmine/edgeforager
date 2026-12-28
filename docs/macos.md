@@ -47,7 +47,11 @@ The installed executable embeds the matching sandbox worker, model catalog, poli
 
 For a price-only watch, run [`edgeforager setup`](desktop.md#run-setup) and press Enter twice to accept the starter watch and save with local notifications. A new watch can run without model weights. Setup preserves existing profiles. To keep a trial separate, set `EDGEFORAGER_HOME` to the same new directory in every terminal before setup.
 
-For model-backed private research, use a [loopback model endpoint](private-model.md#set-up-an-operator-endpoint) or a tool-capable GGUF with a Metal-enabled llama.cpp server. For the latter, run these commands before profile setup, substituting your model path.
+For model-backed private research, choose a [loopback model endpoint](private-model.md#set-up-an-operator-endpoint) or a tool-capable GGUF with a Metal-enabled llama.cpp server.
+
+After selecting an endpoint, run `edgeforager resources`. On a 16 GiB Mac at normal memory pressure, EdgeForager requires more than 3 GiB available to start and more than 2 GiB while running. The startup allowance leaves room for sandbox workers. Close memory-heavy apps if the check fails. The endpoint stays running if EdgeForager stops. An endpoint can forward private data off the Mac, so check where it sends requests before using it.
+
+For a managed GGUF, run these commands before profile setup, substituting your model path.
 
 ```bash
 brew install llama.cpp

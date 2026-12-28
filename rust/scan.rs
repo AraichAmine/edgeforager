@@ -553,7 +553,9 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
     let msg = err.to_string();
     let category = if err.is::<analyst::GatewayUnavailable>() {
         "OpenShell gateway unavailable"
-    } else if msg.contains("Not enough available memory") {
+    } else if msg.contains("Not enough available memory")
+        || msg.contains("Elevated macOS memory pressure")
+    {
         "Memory pressure"
     } else if msg.contains("No requested instruments") {
         "No instruments returned"

@@ -541,8 +541,11 @@ fn summary(limit: usize, act: V) -> Result<V> {
     let swarm = read_json(state().join("audit/auto_swarm.json")).unwrap_or_default();
     let watch = read_json(state().join("audit/watch_soak.json")).unwrap_or_default();
     let mem = latest(state().join("memory/settlements.jsonl"));
-    let resources = cached_resources()?;
     let models = cached_models()?;
+    let resources = analyst::for_model(
+        cached_resources()?,
+        &models[p["active_chat_model"].as_str().unwrap_or_default()],
+    );
     let models: Vec<_> = models
         .as_object()
         .into_iter()

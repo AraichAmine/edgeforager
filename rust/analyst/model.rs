@@ -439,7 +439,7 @@ impl Model {
             return Ok(model);
         }
         let spec = &model.spec;
-        let guard = Guard::new(model_reserve_bytes(spec)?)?;
+        let guard = Guard::new(spec, model_reserve_bytes(spec)?)?;
         if spec["backend"] == "external-openai" {
             (model.origin, model.key) = endpoint(spec)?;
         } else {

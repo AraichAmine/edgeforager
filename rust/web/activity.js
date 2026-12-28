@@ -191,6 +191,9 @@ function renderActivity(data) {
     Number.isFinite(resources.memory_available_bytes) && Math.round(resources.memory_available_bytes / 2 ** 30) + " GiB free",
     Number.isFinite(resources.gpu_temperature_c) && "GPU " + resources.gpu_temperature_c + " °C",
   ].filter(Boolean).join(" · ") || "Unavailable");
+  if (resources.memory_route === "external-openai" && resources.reason) {
+    metric("Model startup", resources.reason);
+  }
   metric("Selected model", data.models.find(m => m.id === data.model)?.name || data.model || "None selected");
   for (const m of data.models) metric(m.name, m.backend + (m.installed ? " · Installed" : ""), models);
 }
