@@ -27,7 +27,7 @@ Open [the demo](http://127.0.0.1:18896/) and see why a move from **40¢ to 47¢*
 
 ## Install and get started
 
-**Windows 11.** Extract the source ZIP and double-click `Install.cmd` in its root folder. The [experimental WSL 2 installer](docs/wsl.md) sets up Ubuntu, Docker Engine and OpenShell. Start with the model-free watch or [try Inkling 2 Mini on an RTX Spark](docs/wsl.md#try-inkling-2-mini).
+**Windows 11.** If the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) includes `edgeforager-windows.cmd`, download and double-click it. To build from source, extract the source ZIP and double-click `Install.cmd` in its root folder. The [experimental WSL 2 installer](docs/wsl.md) sets up Ubuntu, Docker Engine and OpenShell. Start with the model-free watch or [try Inkling 2 Mini on an RTX Spark](docs/wsl.md#try-inkling-2-mini).
 
 Use Bash or zsh on **Linux x64, Linux ARM64 or Apple silicon**. [Check platform requirements](#native-support). If you’re upgrading from the older quote monitor, [stop it first](docs/desktop.md#upgrading-from-the-older-quote-only-dashboard).
 
