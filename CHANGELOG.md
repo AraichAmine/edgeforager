@@ -4,6 +4,10 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+### Changed
+
+- The Agent map shows the active reviewer's position and team size, such as “Verification agent 2 of 3”, even in Working only.
+
 ## 0.6.0 · Draft
 
 ### Added
