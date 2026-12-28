@@ -2,7 +2,7 @@
 
 ## Install on Windows 11
 
-1. **For this preview**, download the source ZIP for this branch, extract it and double-click `Install.cmd` in the extracted folder. Keep the folder together. The source installer builds EdgeForager inside Ubuntu. For a [release](https://github.com/weijianzhg/edgeforager/releases) that includes **`edgeforager-windows.cmd`**, download and double-click that single file instead. It verifies the matching Linux executable and skips the Rust build. The older v0.5.0 release lacks this feature.
+1. Download **`edgeforager-windows.cmd`** from a [release](https://github.com/weijianzhg/edgeforager/releases) that includes it and double-click the file. It verifies the matching Linux executable and skips the Rust build. If you prefer to build from source, download a source ZIP that includes `Install.cmd`, extract it and double-click `Install.cmd` in the root folder. Keep the folder together. The source installer builds EdgeForager inside Ubuntu.
 2. Approve the Windows prompt if WSL needs enabling. If Windows requests a restart, restart and double-click the same file again. Keep the laptop awake and connected during installation. The first run downloads Ubuntu and several container images and can take several minutes.
 3. Wait for **Sandbox check passed**. The installer opens [the dashboard](http://127.0.0.1:18895/) in your Windows browser. Keep its terminal open while working. Press Ctrl+C to stop the dashboard. To return, open **EdgeForager** from the Windows Start menu.
 

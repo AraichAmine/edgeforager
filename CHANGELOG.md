@@ -4,12 +4,25 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
-- Try the [offline demo](README.md#try-the-offline-demo), check your setup with `doctor` and preview a watch with `watch --dry-run`.
-- Inspect the [status, decision history and differences between investigations](docs/history.md) from the terminal.
-- [Search and preview research templates](docs/mandates.md) locally. Installed mandates start paused.
-- [Back up a profile](docs/recovery.md) and recover it in a new directory without replacing the working copy.
-- Prepare [Homebrew and Debian packages](docs/packages.md) alongside the standalone installers. Older releases retain their original assets.
-- Improve feed search, flag suggestions for review and recover interrupted study reviews. Improve gateway readiness and external model memory checks on Apple silicon.
+## 0.6.0 · Draft
+
+### Added
+
+- Explore four [offline examples](README.md#try-the-offline-demo) with `edgeforager demo`. Check your setup with `doctor` and preview enabled watches with `watch --dry-run`.
+- Use [`status`, `why`, `history` and `diff`](docs/history.md) to inspect watch health, explain alerts and compare saved decisions.
+- [Preview and install five research templates](docs/mandates.md) or share your own JSON mandate. Installed copies start paused.
+- [Back up, restore or roll back a profile](docs/recovery.md). Recovery checks the backup and creates a separate profile with research stopped and notifications set to local. Backups are unencrypted.
+- Install with a [Homebrew formula or Debian package](docs/packages.md), or try the experimental [Windows 11 installer for WSL 2](docs/wsl.md).
+
+### Changed and fixed
+
+- Find selected feeds by symbol, review suggested feeds without losing schedule edits, and get a warning before leaving unsaved mandate changes.
+- Retry a failed manual study review from saved drafts. Detect truncated model replies and verify that reviewers received the correct evidence.
+- Preserve panel observations during recovery and evaluate pinned verification examples at the original block time.
+- Improve Apple silicon builds, test the collector during gateway setup and account for memory pressure when using external models. Model switches now reject missing or empty local files.
+- Add contributor templates, a [roadmap](ROADMAP.md) and [governance guide](GOVERNANCE.md). Refresh installation guidance and links to the original hackathon evidence.
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.6.0.md)
 
 ## [0.5.0](https://github.com/weijianzhg/edgeforager/releases/tag/v0.5.0) · 2026-12-27
 
