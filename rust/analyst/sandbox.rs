@@ -140,6 +140,7 @@ fn policy_ok(p: &V, name: &str) -> bool {
 
 pub(super) struct Sandbox {
     pub name: String,
+    pub(super) review: Option<review::Review>,
 }
 impl Drop for Sandbox {
     fn drop(&mut self) {
@@ -184,7 +185,7 @@ impl Sandbox {
         if !out.status.success() && !matches!(out.status.code(), None | Some(124 | 137)) {
             bail!("OpenShell creation rejected ({})", out.status);
         }
-        let sb = Sandbox { name };
+        let sb = Sandbox { name, review: None };
         ensure!(out.status.success(), "OpenShell creation timed out");
         let status: V = serde_json::from_slice(&shell(&[
             "policy", "get", "--full", "-o", "json", &sb.name,
@@ -337,6 +338,7 @@ impl Sandbox {
         let mut completed = 0;
         let mut probes = json!({});
         let mut limits = false;
+        let mut review_input = None;
         let raw: V = loop {
             let (kind, body) = read_frame(&mut reader, BODY)?;
             match kind.as_str() {
@@ -360,6 +362,9 @@ impl Sandbox {
                     // Use greedy decoding for structured verification on managed local models.
                     if role == "validator" && model.spec["backend"] == "llama-server" {
                         chat["temperature"] = json!(0);
+                    }
+                    if let Some(review) = &self.review {
+                        review_input = Some(review.bind(&mut chat));
                     }
                     trace.observe(&chat, actor, role == "research");
                     if verify && completed == 0 {
@@ -428,6 +433,9 @@ impl Sandbox {
         let mut runtime = json!({"sandbox":self.name,"agent_runtime":if role=="validator" {"openshell-c"} else {"openshell-b"},"model_id":model.spec["id"],"model_alias":model.spec["alias"],"provider":model.provider(),"backend":model.spec["backend"],"fallback_used":false,"tools":tools,"session_id":session,"limits_result_seen":limits});
         if model.spec["region"].is_string() {
             runtime["region"] = model.spec["region"].clone();
+        }
+        if let Some(status) = review_input {
+            runtime["review_input"] = json!(status);
         }
         let queries = std::mem::take(&mut trace.warehouse);
         let mut result = json!({"session":session,"text":draft(&raw),"trace":trace.finish(prompt),"returned_utc":returned.to_rfc3339(),"runtime":runtime,"probes":probes});
