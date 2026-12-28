@@ -178,13 +178,37 @@ fn freeze(q: &str, id: &str, text: &str) -> Vec<Rule> {
     checks
 }
 
+// A malformed plan can silently reduce the team to one general reviewer.
+// Retry once on the managed local model only, before B sees any evidence.
+// Never replay model output, relax the rules or retry a valid negative plan.
+fn plan(q: &str, mut ask: impl FnMut(&V, &str) -> Result<V>) -> Result<(Vec<Rule>, V)> {
+    let mut attempt = |prompt: &str| -> Result<(Vec<Rule>, V)> {
+        let id = hex::encode(rand::random::<[u8; 8]>());
+        let response = ask(&json!({"id":id,"question":q}), prompt)?;
+        Ok((
+            freeze(q, &id, strval(&response["text"])),
+            response["runtime"].clone(),
+        ))
+    };
+    let (checks, runtime) = attempt(PROMPT)?;
+    if runtime["backend"] != "llama-server"
+        || !checks.contains(&Rule::Unsupported(Gap::InvalidPlan))
+    {
+        return Ok((checks, runtime));
+    }
+    let retry = format!(
+        "{PROMPT}\nThe previous plan was invalid. Copy this file's exact 16-character id. Use at most 12 checks, one key per check. Keep each question under 512 bytes on one line. Only use an event check for an explicit 1-18 digit event ID. Ask a question for unnamed events."
+    );
+    let (checks, mut second) = attempt(&retry)?;
+    second["retried_invalid_plan"] = json!(true);
+    Ok((checks, second))
+}
+
 pub(crate) fn prepare(manager: &Analyst, q: &str, input: &V) -> Result<Prepared> {
-    // The id exists only in the challenge. A guessed or stale response fails closed.
-    let id = hex::encode(rand::random::<[u8; 8]>());
-    let response = manager
-        .validator_turn(&json!({"id":id,"question":q}), PROMPT)
-        .context("OpenShell C could not plan the mandate checks")?;
-    let mut checks = freeze(q, &id, strval(&response["text"]));
+    let (mut checks, runtime) = plan(q, |challenge, prompt| {
+        manager.validator_turn(challenge, prompt)
+    })
+    .context("OpenShell C could not plan the mandate checks")?;
     let plan_hash = digest(serde_json::to_vec(&checks)?);
     // Only the OpenClaw reviewer interprets prose. Never let a worker
     // treat an unmeasured question as a successful calculation.
@@ -197,7 +221,7 @@ pub(crate) fn prepare(manager: &Analyst, q: &str, input: &V) -> Result<Prepared>
         _ => true,
     });
     let job = (!checks.is_empty()).then(|| project(&checks, input));
-    let planner = json!({"runtime":response["runtime"],"frozen_utc":chrono::Utc::now().to_rfc3339(),
+    let planner = json!({"runtime":runtime,"frozen_utc":chrono::Utc::now().to_rfc3339(),
         "plan_sha256":plan_hash,"questions":questions,"snapshot_id":input["bundle"]["snapshot_id"]});
     Ok(Prepared { job, planner })
 }
@@ -447,6 +471,47 @@ mod tests {
             freeze("", "a", &too_many.to_string()),
             [Rule::Unsupported(Gap::InvalidPlan)]
         );
+    }
+
+    #[test]
+    fn retry_only_invalid_managed_plans_with_a_fresh_file_id() {
+        for (backend, first, recover, calls) in [
+            ("llama-server", "bad", true, 2),
+            ("llama-server", "bad", false, 2),
+            ("llama-server", "valid", false, 1),
+            ("bedrock", "bad", false, 1),
+            ("external-openai", "bad", false, 1),
+        ] {
+            let mut ids = Vec::new();
+            let (checks, runtime) = plan("Compare markets", |file, prompt| {
+                assert_eq!(file["question"], "Compare markets");
+                assert!(!prompt.contains(file["id"].as_str().unwrap()));
+                assert!(!ids.contains(&file["id"]));
+                ids.push(file["id"].clone());
+                let text = if first == "valid" {
+                    json!({"id":file["id"],"checks":[{"unsupported":"other"}]}).to_string()
+                } else if ids.len() == 2 {
+                    let id = if recover { &file["id"] } else { &ids[0] };
+                    json!({"id":id,"checks":[{"question":"Which rose?"}]}).to_string()
+                } else {
+                    "malformed".to_string()
+                };
+                Ok(json!({"text":text,"runtime":{"backend":backend}}))
+            })
+            .unwrap();
+            assert_eq!(ids.len(), calls);
+            assert_eq!(runtime["retried_invalid_plan"] == true, calls == 2);
+            assert_eq!(
+                checks,
+                [if first == "valid" {
+                    Rule::Unsupported(Gap::Other)
+                } else if recover {
+                    Rule::Question("Which rose?".into())
+                } else {
+                    Rule::Unsupported(Gap::InvalidPlan)
+                }]
+            );
+        }
     }
 
     #[test]
