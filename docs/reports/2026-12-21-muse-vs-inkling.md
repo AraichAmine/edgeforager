@@ -20,4 +20,4 @@ On the 12 silver dates we held back in March, **both forecasts got five right**.
 
 *21 December 2026 · We knew the model names and judged one completed run per model per study. We ran Inkling first and clarified the reviewer’s tool instructions before testing Muse. Times include analysis and review, excluding setup and waits for scans.*
 
-[One-page PDF](../../output/pdf/edgeforager-muse-vs-inkling-2026-12-21.pdf) · [Measurements](2026-12-21-muse-vs-inkling.json) · [Repeat the comparison](README.md#repeat-the-comparison)
+[One-page PDF](edgeforager-muse-vs-inkling-2026-12-21.pdf) · [Measurements](2026-12-21-muse-vs-inkling.json) · [Repeat the comparison](README.md#repeat-the-comparison)

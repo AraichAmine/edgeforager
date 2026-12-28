@@ -88,6 +88,7 @@
           <div id="mandate-options">
             <input type="search" id="mandate-search" hidden aria-label="Find a mandate" placeholder="Search by name, symbol or question" />
             <div id="mandate-list" role="group" aria-label="Select a research mandate"></div>
+            <p id="mandate-target" aria-live="polite"></p>
           </div>
         </div>
         <div class="subnav" role="navigation" aria-label="Mandate settings" data-parent="private" hidden>
@@ -116,7 +117,7 @@
             <label>Name<input name="title" maxlength="80" required placeholder="e.g. Energy and weather" /></label>
             <label>Private instructions<textarea name="question" placeholder="What should the analyst look for?" rows="4" maxlength="4096" required></textarea></label>
             <label class="check"><input type="checkbox" name="suggest" checked />Start with feeds suggested by this question</label>
-            <button type="button" id="choose-providers">+ Choose MCP providers</button>
+            <button type="button" id="choose-providers">+ Choose data providers</button>
             <div id="new-actions"></div>
             <p id="copy-source"></p>
             <p role="alert" id="create-error"></p>
@@ -139,7 +140,7 @@
             <a href="#/reviews">View all for review →</a>
           </div>
           <div id="cards"></div>
-          <p><a href="/providers">Data providers &amp; MCP →</a></p>
+          <p><a href="/providers">Data providers →</a></p>
           {{PUBLIC_SNAPSHOT}}
           <article id="welcome" hidden>
             <div class="line">
@@ -407,7 +408,7 @@
           </details>
         </dialog>
         <dialog id="choose-dialog" aria-labelledby="choose-title">
-          <div class="line"><h2 id="choose-title">MCP providers</h2><button type="button" id="choose-done">Done</button></div>
+          <div class="line"><h2 id="choose-title">Data providers</h2><button type="button" id="choose-done">Done</button></div>
           <p>Choose public data to collect each scan. You can also add market feeds after creating the mandate.</p>
           <div id="choose-gallery"></div>
         </dialog>
@@ -544,7 +545,7 @@
             <div class="layout">
               <fieldset>
                 <legend>Scan frequency</legend>
-                <p>Market feeds and MCP actions run each scan. Providers can see request timing.</p>
+                <p>Market feeds and provider checks run each scan. Providers can see request timing.</p>
                 <div class="action-options" id="scan-presets" role="group" aria-label="Scan frequency">
                   <button type="button" value="60">1 min</button>
                   <button type="button" value="300">5 min</button>

@@ -334,3 +334,90 @@ fn watch_preview_uses_enabled_public_plans_even_while_stopped() {
     assert!(!h.join("state/watch.lock").exists());
     assert!(!h.join("state/audit/mandate_runs.jsonl").exists());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_preflight_requires_a_working_local_collector_and_cleans_up() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let stub = |tool: &str, body: &str| {
+        let path = home.join(tool);
+        fs::write(&path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    };
+    stub("gtimeout", r#"shift 3; exec "$@""#);
+    stub(
+        "openshell",
+        r#"
+[ -z "${OPENSHELL_GATEWAY_INSECURE-}" ]
+if [ "$1" = status ]; then
+    case "$CASE" in
+      offline) exit 1 ;;
+      disconnected) echo '{"status":"disconnected","server":"https://localhost:17670"}' ;;
+      remote) echo '{"status":"connected","server":"https://localhost.example.org"}' ;;
+      *) echo '{"status":"connected","server":"https://localhost:17670"}' ;;
+    esac
+    exit 0
+fi
+echo "$2" >> "$HOME/calls"
+[ "$OPENSHELL_GATEWAY_ENDPOINT" = https://localhost:17670 ]
+case "$2" in
+  create)
+    [ "${#4}" -le 19 ] && [ "$3" = --name ] || exit 1
+    echo "$4" > "$HOME/name"
+    [ "$5" = --from ] && [ "$6" = docker.io/library/debian:trixie-slim ] || exit 1
+    [ "$7" = --no-auto-providers ] && [ "$8" = --policy ] && [ "$9" = "$PWD/policies/collector.yaml" ] || exit 1
+    case "$CASE" in
+      vm) echo 'private-marker: mke2fs or mkfs.ext4 not found' >&2; exit 1 ;;
+      timeout) exit 124 ;;
+    esac ;;
+  exec) [ "$4" = "$(cat "$HOME/name")" ] && [ "$6" = /bin/true ] && [ "$CASE" != exec ] ;;
+  delete) [ "$3" = "$(cat "$HOME/name")" ] && [ "$CASE" != delete ] ;;
+  *) exit 1 ;;
+esac"#,
+    );
+    let calls = home.join("calls");
+    for (case, expected, hint) in [
+        ("offline", "", "OPENSHELL_COMPUTE_DRIVER=vm"),
+        ("disconnected", "", "local HTTPS"),
+        ("remote", "", "local HTTPS"),
+        ("vm", "create delete", "brew install e2fsprogs"),
+        ("timeout", "create delete", "compute driver"),
+        ("exec", "create exec delete", "could not run a command"),
+        ("delete", "create exec delete", "Check cleanup"),
+        ("ok", "create exec delete", "collector sandbox ready"),
+    ] {
+        fs::write(&calls, "").unwrap();
+        let out = Command::new("./install.sh")
+            .arg("--check")
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", format!("{}:/usr/bin:/bin", home.display()))
+            .env("CASE", case)
+            .env("OPENSHELL_GATEWAY_INSECURE", "1")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.success(), case == "ok", "{case}: {out:?}");
+        let msg = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            msg.contains(hint)
+                && !msg.contains("private-marker")
+                && msg.contains("e2fsprogs") == (case == "vm"),
+            "{case}: {msg}"
+        );
+        assert_eq!(
+            fs::read_to_string(&calls)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>()
+                .join(" "),
+            expected,
+            "{case}"
+        );
+    }
+}

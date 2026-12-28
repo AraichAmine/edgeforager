@@ -33,6 +33,20 @@ Manual studies use the existing OpenShell turn allowance of up to 30 minutes per
 
 The host prints the private study directory under `~/.edgeforager/state/research/`. Read `report.json` for the model notes, measured results, coverage and supervisor check. `frozen.json` lists the exact rules the host accepted. `resources.json` records memory headroom and peak temperatures. Treat worker text as untrusted, including any commands or links it contains. Reports can include your private question.
 
+### Retry a failed review
+
+After all manual study drafts are ready, the host saves a private `pending-review.json` in the study directory. The reviewer gets the discovery evidence and drafts in a fresh read-only sandbox. It is asked for three short bullets covering the conclusion, strongest objection and a follow-up test.
+
+If the reviewer fails, use the exact command printed in the error. For example, replace `study-ABC123` with the study ID from your run.
+
+```bash
+./edgeforager research --retry-review study-ABC123
+```
+
+Retrying calls only the reviewer with the saved model ID, question, evidence and drafts. It may incur provider charges. The original cutoff and holdout are preserved. Keep the same data directory and model configuration. A retry cannot override the study options or replace a completed report. The host removes the checkpoint after saving the report.
+
+An output token limit means the provider cut off the answer. Check the model's output allowance before retrying. Increasing the context window alone may have no effect. If a researcher fails before all drafts are ready, start a new study. Scheduled studies retain their existing time limits and do not create retry checkpoints.
+
 ## Review and recall
 
 A second session of the same local model reviews the analyst's draft and discovery measurements in a fresh read-only OpenShell C sandbox. It has no access to the research workspace, personal OpenClaw profile or reserved outcomes. Both sessions can make the same error. Use the host measurements to check their claims. Automatic studies can finish without review when the live scan needs the machine. The report records this explicitly.
@@ -162,7 +176,8 @@ EdgeForager checks Linux available memory and applicable cgroup restrictions, th
 
 The following limits are application choices. They leave operating headroom and provide no guarantee against overheating.
 
-- Keep the larger of 8 GiB or 10% of effective memory available. Before a managed model starts, budget its local weight files plus 4 GiB extra. This estimate can differ from actual allocation.
+- On Linux and for managed models on macOS, keep the larger of 8 GiB or 10% of effective memory available. Before a managed model starts, budget its local weight files plus 4 GiB extra. This estimate can differ from actual allocation.
+- For [operator endpoints on macOS](macos.md#start-research), keep more than the larger of 2 GiB or 10% available, with 1 GiB extra at startup. Elevated macOS memory pressure blocks startup and stops active sessions. If the pressure reading is unavailable, the usual 8 GiB or 10% floor applies, plus the startup allowance.
 - Block startup at 75°C GPU or 80°C in a thermal zone. Sample about every three seconds while running. Stop at 80°C GPU or 85°C in a thermal zone, insufficient memory, or lost monitoring on the Spark.
 - Stop the owned inference process and close the active disposable research vault. An independent model server is disconnected from EdgeForager and left running. No fan, clock, system service or power setting is changed.
 - Research yields before new inference requests while the live scanner holds priority. A generation already in progress may finish late. An expired alert cannot be revived by a later price.

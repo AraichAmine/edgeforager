@@ -553,10 +553,18 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
     let msg = err.to_string();
     let category = if err.is::<analyst::GatewayUnavailable>() {
         "OpenShell gateway unavailable"
-    } else if msg.contains("Not enough available memory") {
+    } else if msg.contains("Not enough available memory")
+        || msg.contains("Elevated macOS memory pressure")
+    {
         "Memory pressure"
     } else if msg.contains("No requested instruments") {
         "No instruments returned"
+    } else if err
+        .root_cause()
+        .to_string()
+        .contains("Model output token limit reached")
+    {
+        "Model output token limit reached"
     } else if msg.contains("context window exceeded") {
         "Model context exceeded"
     } else if err.root_cause().to_string() == analyst::TEMPERATURE_LIMIT {

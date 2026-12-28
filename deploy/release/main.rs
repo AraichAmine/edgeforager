@@ -204,7 +204,13 @@ fn test_install(binary: &Path) -> Result<()> {
         let out = cmd.output()?;
         ensure!(
             out.status.success()
-                && String::from_utf8_lossy(&out.stdout).contains("edgeforager setup"),
+                && [
+                    "edgeforager demo",
+                    "edgeforager setup",
+                    "edgeforager doctor"
+                ]
+                .iter()
+                .all(|step| String::from_utf8_lossy(&out.stdout).contains(step)),
             "Installer failed {out:?}"
         );
         ensure!(digest(&dest)? == expected, "Installed bytes changed");
@@ -232,6 +238,8 @@ fn test_install(binary: &Path) -> Result<()> {
     for args in [
         &["setup", "--help"][..],
         &["dashboard", "--help"],
+        &["demo", "--help"],
+        &["doctor", "--help"],
         &["run", "--help"],
         &["watch", "--help"],
         &["alerts", "pair", "--help"],

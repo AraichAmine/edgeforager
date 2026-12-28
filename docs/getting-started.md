@@ -16,6 +16,16 @@ Start with a Polymarket and Kalshi watch on your own computer. On Windows 11, fo
 
 For private research, choose a [local model or endpoint](#local-inference) or [Amazon Bedrock](#amazon-bedrock). EC2 resources and Bedrock calls can incur charges. Hosted inference sends prompts and tool results to AWS, including any private data they contain.
 
+## Check your setup
+
+Use `edgeforager --help` to see the commands in your installed build. For a first look without a gateway, [try the offline demo](../README.md#try-the-offline-demo). Use `edgeforager demo --port 0` for a free local port and open the printed address.
+
+For live research, run `edgeforager doctor` with the same profile and environment you use for scans. It checks the installation, available resources, profile, gateway and relevant model and alert settings. It can query gateway status and the configured local model list. It sends no research prompt, market request or test notification.
+
+- `edgeforager doctor --json` reports the checks for scripts. A failed check gives a nonzero exit status.
+- `edgeforager doctor --sandbox` also asks the gateway to create and remove a temporary collector sandbox. This can pull an image. A successful probe tests the collector environment only. It does not test market feeds or model inference.
+- If your release lacks `doctor`, run `openshell status -o json` to check connectivity. For a sandbox test, use a [full source build](../README.md#build-from-source) of this checkout. See [Mac VM troubleshooting](macos.md#if-the-local-gateway-cannot-start-a-sandbox) for filesystem tools.
+
 ## Prediction market watch
 
 Prepare [Linux](#prepare-for-analyst-scans) or [Apple silicon](macos.md) with a connected OpenShell gateway. Run the following in a terminal.
@@ -85,7 +95,7 @@ In the JSON output, `strategy` should show one signal, one observed follow-up an
 
 ## Analyst commands
 
-[All six commands](../README.md#commands) are available on Linux and Apple silicon with a current package. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
+Use `edgeforager --help` to check which [commands](../README.md#commands) your package includes. Run `export PATH="$HOME/.local/share/edgeforager:$PATH"` in each terminal. Check `command -v edgeforager` before starting a scan. In a checkout or extracted Ubuntu package you can use `./edgeforager` from the project directory.
 
 | Task | Commands and requirements |
 |---|---|

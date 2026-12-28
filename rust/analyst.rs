@@ -12,9 +12,10 @@ use base64::{Engine, engine::general_purpose::STANDARD as B64};
 pub(crate) use guest::overview_instruments;
 pub use guest::worker;
 use model::Model;
+pub(crate) use model::llama_server;
 pub use model::{check_endpoint, gpu_model, model_reserve_bytes, models, probe, validate_route};
-pub(crate) use resources::TEMPERATURE_LIMIT;
 pub use resources::resources;
+pub(crate) use resources::{TEMPERATURE_LIMIT, for_model};
 use sandbox::Sandbox;
 pub(crate) use sandbox::{GatewayUnavailable, StudyWindowEnded, openshell};
 use serde_json::{Value as V, json};
@@ -27,6 +28,18 @@ use std::{
 };
 pub use triage::{candidate, triage_social};
 use uuid::Uuid;
+
+// A resource check must still work before setup or while repairing a catalog.
+pub(crate) fn model_resources(id: Option<&str>) -> Result<V> {
+    let sample = resources()?;
+    if cfg!(target_os = "macos")
+        && let Some(id) = id
+        && let Ok(models) = models()
+    {
+        return Ok(for_model(sample, &models[id]));
+    }
+    Ok(sample)
+}
 
 pub(crate) const MAX_TURN_SECONDS: u64 = 1800;
 const TOOLS: [&str; 5] = ["read", "write", "edit", "exec", "process"];

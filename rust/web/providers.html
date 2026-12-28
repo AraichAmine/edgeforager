@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Data providers &amp; MCP · EdgeForager</title>
+<title>Data providers · EdgeForager</title>
 <style>
 *{{box-sizing:border-box}}body{{margin:0 auto;padding:32px 20px;max-width:920px;color:#f5f4ff;background:#141329;font:16px/1.55 system-ui,sans-serif;color-scheme:dark}}
 a,legend,output{{color:#98f5db}}a{{text-underline-offset:4px}}h1{{margin:20px 0 0;letter-spacing:-.04em}}p{{color:#c6c5df;max-width:72ch}}
@@ -20,8 +20,8 @@ article details{{margin-left:34px}}article summary{{font-size:13px;color:#c9b8fa
 article li{{margin-top:8px}}article code,em{{font-size:13px}}em{{color:#ffcdab;display:block}}
 .topics code{{display:inline-block;margin:4px 0;padding:3px 8px;background:#141329;border-radius:6px}}
 </style></head>
-<body><a href="./">← Dashboard</a><h1>Data providers &amp; MCP</h1>
-<p>Choose which public sources the command line and connected agents can query on demand. The Model Context Protocol (MCP) lets agents use EdgeForager’s read-only tools on this computer. These permissions also apply to scheduled provider actions. <a href="/#/collection">Choose feeds for each mandate</a> under Mandates. Disabling a required provider blocks the affected scan.</p>
+<body><a href="./">← Dashboard</a><h1>Data providers</h1>
+<p>Choose which public sources the command line and connected agents can query on demand. These permissions also apply to scheduled provider actions. <a href="/#/collection">Choose feeds for each mandate</a> under Mandates. Disabling a required provider blocks the affected scan.</p>
 <section>
 <details><summary>Available tools and snapshot topics</summary>
   <dl>{tools}</dl>
@@ -30,6 +30,7 @@ article li{{margin-top:8px}}article code,em{{font-size:13px}}em{{color:#ffcdab;d
   <p>Search predictions across Polymarket, Kalshi and Manifold. Scheduled readings appear in Findings. To update Saved market data, run <code>edgeforager sources snapshot recession --save</code>.</p>
 </details>
 <details><summary>Connect an agent via MCP</summary>
+  <p>The Model Context Protocol (MCP) lets agents use EdgeForager’s read-only tools on this computer.</p>
   <p>Add this server to your MCP client, replace the command with the absolute path to the binary and reconnect. Set <code>EDGEFORAGER_HOME</code> in the client for a custom profile.</p>
   <pre>{{"mcpServers": {{"edgeforager": {{
   "command": "/absolute/path/to/edgeforager",
@@ -40,7 +41,7 @@ article li{{margin-top:8px}}article code,em{{font-size:13px}}em{{color:#ffcdab;d
 </details>
 </section>
 <h2>Provider access</h2>
-<p>Expand a provider to see its MCP actions. Changes apply to the next query in this profile. Enable all and Disable all save immediately.</p>
+<p>Expand a provider to see its available actions. Changes apply to the next query in this profile. Enable all and Disable all save immediately.</p>
 <form method="post" action="providers"><input type="hidden" name="token" value="{token}"><input type="hidden" name="revision" value="{revision}">
 <button type="submit" hidden>Save</button>
 <button type="submit" class="preset" name="preset" value="all">Enable all</button> <button type="submit" class="preset" name="preset" value="none">Disable all</button>

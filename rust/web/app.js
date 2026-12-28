@@ -26,12 +26,17 @@ async function request(path, payload) {
   if (!response.ok) throw Error(data.error || "Request failed");
   return data;
 }
-function message(text, error = false) {
+function message(text, error = false, savedEditor = "") {
   const el = $("message");
+  el.dataset.savedEditor = savedEditor;
   el.textContent = text;
   el.className = error ? "error" : "";
   el.hidden = !text;
   if (text) el.scrollIntoView({ block: "nearest" });
+}
+function showDirty(id, dirty) {
+  $(id).textContent = dirty ? "Unsaved changes" : "";
+  if (dirty && $("message").dataset.savedEditor === id) message("");
 }
 function alertPanel() {
   const form = $("a-form");
@@ -421,6 +426,17 @@ function draftChanged() {
   return selected && (titleField.value !== selected.name ||
     privateForm.elements.mandate.value !== selected.question || $("dirty").textContent || $("schedule-dirty").textContent);
 }
+window.addEventListener("beforeunload", e => {
+  if (!draftChanged()) return;
+  e.preventDefault();
+  e.returnValue = true;
+});
+// Keep only the opaque selection in this tab, never draft values or questions.
+const selectionKey = "edgeforager.mandate";
+function initialMandateId() {
+  try { return sessionStorage.getItem(selectionKey); }
+  catch { return null; } // Storage may be disabled.
+}
 function marketNames(m) {
   const s = m.settings, labels = [];
   if (s.markets.includes("commodities")) labels.push(...s.commodities);
@@ -495,6 +511,9 @@ function drawMandates() {
   const visible = term ? roster.filter(m =>
     [m.name, marketNames(m), m.question].some(s => s.toLowerCase().includes(term))) : roster;
   $("mandate-count").textContent = roster.filter(m => m.enabled).length + " of " + roster.length + " enabled";
+  const target = "Editing " + selected.name +
+    (visible.some(m => m.id === selected.id) ? "" : " · Outside search results");
+  if ($("mandate-target").textContent !== target) $("mandate-target").textContent = target;
   if (!visible.length) list.textContent = "No matching mandates.";
   for (const m of visible) {
     const button = document.createElement("button"), line = document.createElement("span"),
@@ -528,7 +547,9 @@ function drawMandates() {
   renderAlertMandates();
 }
 function chooseMandate(m) {
+  if (selected?.id !== m.id && $("message").dataset.savedEditor) message("");
   selected = m;
+  try { sessionStorage.setItem(selectionKey, m.id); } catch { /* Storage is optional. */ }
   $("mandate-search").value = "";
   instructions = m.question;
   savedQuestion = undefined;
@@ -704,8 +725,8 @@ function preview() {
     ? "This mandate saves provider readings in Findings. Add a market in Data feeds for analyst review of your instructions."
     : preset.checked ? "Price alerts use fixed rules. Editing the instructions leaves the alert conditions unchanged."
     : "Your research question guides the analyst. The public collector never receives it. If you opt into Bedrock, private prompts and tool results go to AWS.";
-  $("dirty").textContent = Object.keys({...original, ...settings}).some(k =>
-    JSON.stringify(original[k]) !== JSON.stringify(settings[k])) ? "Unsaved changes" : "";
+  showDirty("dirty", Object.keys({...original, ...settings}).some(k =>
+    JSON.stringify(original[k]) !== JSON.stringify(settings[k])));
   const out = $("preview");
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
@@ -867,7 +888,7 @@ function scheduleDraft() {
 function previewSchedule() {
   const draft = scheduleDraft(), out = $("schedule-preview");
   for (const b of $("scan-presets").children) b.setAttribute("aria-pressed", String(Number(b.value) === draft.interval));
-  $("schedule-dirty").textContent = scheduleKeys.some(k => draft[k] !== original[k]) ? "Unsaved changes" : "";
+  showDirty("schedule-dirty", scheduleKeys.some(k => draft[k] !== original[k]));
   out.replaceChildren();
   if (!scheduleForm.matches(":valid")) { out.textContent = "Check the interval and history limits."; return; }
   row(out, "Scan every " + duration(draft.interval), "News and status at most once every " +
@@ -900,7 +921,8 @@ async function savePublic(e) {
   try {
     if (hasProfile) await changeMandate("feeds", {settings}, scheduleOnly);
     else savedPublic((await request("/api/collection", {settings, previous: original})).settings, scheduleOnly);
-    message((scheduleOnly ? "Schedule" : "Feeds") + " saved. Changes apply on the next scan unless the command overrides them.");
+    message((scheduleOnly ? "Schedule" : "Feeds") + " saved for " + selected.name +
+      ". Changes apply on the next scan unless the command overrides them.", false, scheduleOnly ? "schedule-dirty" : "dirty");
     await update();
   } catch (err) { message(err.message, true); }
 }
@@ -923,12 +945,14 @@ async function update() {
   const data = await request("/api/summary");
   currentModel = data.model;
   hasProfile = data.activity.research.configured;
+  document.body.dataset.configured = String(hasProfile);
   needsModel = hasProfile && !currentModel && !movesOnly(data);
   if (!savingMandate) {
     roster = data.mandates;
     lastChecks = data.mandate_checks || {};
     runHealth = data.mandate_runs || {};
-    const match = roster.find((m) => m.id === selected?.id) || roster.find((m) => m.enabled) || roster[0];
+    const target = selected?.id ?? initialMandateId();
+    const match = roster.find((m) => m.id === target) || roster.find((m) => m.enabled) || roster[0];
     if (!selected || (!draftChanged() && selected.revision !== match.revision)) chooseMandate(match);
     else drawMandates();
     const setup = document.body.dataset.cli + " setup";

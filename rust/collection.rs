@@ -28,6 +28,14 @@ fn openshell(args: &[&str]) -> Result<Vec<u8>> {
         180
     };
     let out = analyst::openshell(timeout)?.args(args).output()?;
+    // Like the analyst sandbox, a timed-out create can leave a worker
+    // running. Our own unique name is safe to clean up on timeout only,
+    // never on an explicit rejection (which might be a name conflict).
+    if let ["sandbox", "create", "--name", id, ..] = args
+        && matches!(out.status.code(), None | Some(124 | 137))
+    {
+        drop(Sandbox((*id).to_owned()));
+    }
     ensure!(
         out.status.success(),
         "OpenShell A {} failed ({}): {}",
@@ -43,12 +51,39 @@ fn openshell(args: &[&str]) -> Result<Vec<u8>> {
 struct Sandbox(String);
 impl Drop for Sandbox {
     fn drop(&mut self) {
-        if openshell(&["sandbox", "delete", &self.0]).is_err() {
+        if !self.0.is_empty() && self.close().is_err() {
             eprintln!("Check cleanup of {}", self.0)
         }
     }
 }
+
+/// Exercise the same policy, image, guest upload and execution as a live
+/// watch. Do not stage a plan or run any market requests.
+pub(crate) fn probe_sandbox() -> Result<()> {
+    let mut sb = Sandbox::create()?;
+    let version = openshell(&[
+        "sandbox",
+        "exec",
+        "--no-login-shell",
+        &sb.0,
+        "--",
+        "/sandbox/workspace/edgeforager",
+        "--version",
+    ])?;
+    ensure!(
+        String::from_utf8_lossy(&version).trim()
+            == concat!("edgeforager ", env!("CARGO_PKG_VERSION")),
+        "Unexpected collector version"
+    );
+    sb.close()
+}
+
 impl Sandbox {
+    fn close(&mut self) -> Result<()> {
+        openshell(&["sandbox", "delete", &self.0])?;
+        self.0.clear();
+        Ok(())
+    }
     fn create() -> Result<Self> {
         Self::for_plan(&[])
     }

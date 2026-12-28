@@ -8,12 +8,7 @@ Use the [release installer](../README.md#install-and-get-started) or follow the 
 
 ## Run setup
 
-Linux and Apple silicon use the same three steps. After installation, run the following commands or use `./setup.sh` from the package directory.
-
-```bash
-export PATH="$HOME/.local/share/edgeforager:$PATH"
-edgeforager setup
-```
+When [guided setup](../README.md#install-and-get-started) opens, follow these steps. To return later, run `edgeforager setup`.
 
 1. **Choose what to watch.** On a fresh profile, press Enter for Polymarket and Kalshi every ten minutes. Each scan can make hundreds of public requests, including Google News searches. Answer **n** or use `edgeforager setup --no-starter` to choose your own markets and research question.
 2. **Research model.** The starter watch skips model selection. For custom research, choose an installed model or a [configured local server](private-model.md#set-up-an-operator-endpoint). Setup checks the server’s advertised model ID without sending your question. If it fails, check that the server is running with the right model loaded, then select it again or choose another. Press **a** for local setup help, **r** to refresh, **h** for [Amazon Bedrock](getting-started.md#amazon-bedrock) or **s** to save without a model. You can run setup again later.

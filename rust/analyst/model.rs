@@ -339,7 +339,7 @@ fn prepare_chat(spec: &V, data: &mut V) {
     }
 }
 
-fn llama_server() -> Result<PathBuf> {
+pub(crate) fn llama_server() -> Result<PathBuf> {
     if let Ok(value) = env::var("EDGEFORAGER_LLAMA_SERVER") {
         return Ok(expand(&value));
     }
@@ -439,7 +439,7 @@ impl Model {
             return Ok(model);
         }
         let spec = &model.spec;
-        let guard = Guard::new(model_reserve_bytes(spec)?)?;
+        let guard = Guard::new(spec, model_reserve_bytes(spec)?)?;
         if spec["backend"] == "external-openai" {
             (model.origin, model.key) = endpoint(spec)?;
         } else {
@@ -593,14 +593,7 @@ impl Model {
             let mut raw = vec![];
             response.take(16 * 1024 * 1024 + 1).read_to_end(&mut raw)?;
             ensure!(raw.len() <= 16 * 1024 * 1024, "Oversized model response");
-            if sse {
-                ensure!(completed(&raw), "Incomplete model stream");
-            } else {
-                ensure!(
-                    serde_json::from_slice::<V>(&raw).is_ok_and(|r| r["choices"].is_array()),
-                    "Invalid model response"
-                );
-            }
+            check_completion(&raw, sse, &data)?;
             self.check()?;
             Ok((sse, raw))
         })();
@@ -636,6 +629,70 @@ fn one_complete_context_per_relay() {
         assert_eq!(args, ["--parallel", "1"]);
     }
     assert!(single_slot(&mut vec!["--parallel".into()]).is_err());
+}
+
+// A complete transport can still carry a truncated answer. Inspect only the
+// provider's choice metadata, never text or tool arguments inside the reply.
+fn check_completion(raw: &[u8], stream: bool, request: &V) -> Result<()> {
+    let truncated = |v: &V| {
+        crate::rows(&v["choices"])
+            .iter()
+            .any(|c| c["finish_reason"] == "length")
+    };
+    let hit_limit = if stream {
+        let events = std::str::from_utf8(raw).context("Invalid model stream")?;
+        events
+            .lines()
+            .filter_map(|line| line.strip_prefix("data:"))
+            .any(|data| serde_json::from_str::<V>(data.trim()).is_ok_and(|v| truncated(&v)))
+    } else {
+        let reply = serde_json::from_slice::<V>(raw)
+            .ok()
+            .filter(|v| v["choices"].is_array())
+            .context("Invalid model response")?;
+        truncated(&reply)
+    };
+    if hit_limit {
+        let limit = request["max_completion_tokens"]
+            .as_u64()
+            .or_else(|| request["max_tokens"].as_u64());
+        let detail = limit
+            .map(|n| format!(" (requested limit {n} tokens)"))
+            .unwrap_or_default();
+        bail!(
+            "Model output token limit reached{detail}. The response was cut short. Request a shorter answer or review the model's output allowance."
+        );
+    }
+    ensure!(!stream || completed(raw), "Incomplete model stream");
+    Ok(())
+}
+
+#[test]
+fn truncated_choices_are_not_successful_even_when_the_stream_is_done() {
+    let request = json!({"max_tokens":4096});
+    let body = r#"{"choices":[{"finish_reason":"length","message":{"content":"private draft"}}]}"#;
+    let stream = format!("data: {body}\r\n\r\ndata: {{\"choices\":[]}}\n\ndata: [DONE]\n");
+    for (reply, sse) in [(body, false), (stream.as_str(), true)] {
+        let message = check_completion(reply.as_bytes(), sse, &request)
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("output token limit") && message.contains("4096"));
+        assert!(!message.contains("private draft"));
+    }
+    let valid = br#"{"choices":[{"finish_reason":"stop","message":{"content":"length"}}]}"#;
+    check_completion(valid, false, &request).unwrap();
+    check_completion(
+        b"data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n",
+        true,
+        &request,
+    )
+    .unwrap();
+    assert!(
+        check_completion(b"data: {}", true, &request)
+            .unwrap_err()
+            .to_string()
+            .contains("Incomplete model stream")
+    );
 }
 
 fn completed(raw: &[u8]) -> bool {

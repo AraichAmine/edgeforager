@@ -54,6 +54,7 @@ fn packaged_replay_works_offline() {
     let result = report(&["--as-of", "2026-12-05T00:47:00Z"]);
     assert_eq!(result["observations"], 1);
     assert_eq!(result["status"], "exploratory");
+    assert_eq!(result["strategy"]["signals"], 1);
     assert_eq!(result["strategy"]["observed"], 1);
     assert_eq!(result["strategy"]["positive"], 0);
     assert_eq!(result["strategy"]["mean_net_bps"], -12.359858);

@@ -19,14 +19,14 @@ Open **Mandates** and select a research mandate or choose **+ New mandate**. Eac
 | Tab | What you control |
 | --- | --- |
 | [Instructions](screenshots/mandate-instructions.png) | Name the mandate and describe what the analyst should investigate. Review [suggested feeds](operations.md#plan-from-a-private-question) before saving any public terms. |
-| [Data feeds](collection.png) | Search the catalog, browse by topic or filter to **MCP providers**. Open **Selected** to review your choices. Check the public request preview, then select **Save feeds**. |
+| [Data feeds](collection.png) | Search the catalog, browse by topic or filter to **Data providers**. Open **Selected** to review your choices. Check the public request preview, then select **Save feeds**. |
 | Scan schedule | Switching mandates highlights the saved preset, such as [10 minutes](screenshots/mandate-schedule.png) or [15 minutes](screenshots/mandate-schedule-15.png). You can also enter exact intervals in seconds. **Save schedule** leaves pending feed edits untouched. |
 
 For the AMD example, choose **Stocks & ETFs**, enter `AMD` and add **Market benchmark**. Select QQQ, SPY, DIA or IWM. To include economic data, open **FRED** and [configure an action](screenshots/mandate-provider.png). Providers see public inputs, IP address and timing.
 
 For prediction markets, **Event prices** tracks Polymarket events alongside other feeds. **Price alerts** uses a dedicated Polymarket and Kalshi mandate. Open **How alerts work** to see the fixed thresholds. **Switch feeds** lets you edit a regular watch. Use **Reset** before saving to undo the switch.
 
-New mandates start paused. You can [choose MCP providers](sources.md#schedule-a-provider) during creation. Check the schedule and feeds before choosing **Enable mandate**. Pausing or deleting a mandate preserves its saved findings.
+New mandates start paused. You can [choose data providers](sources.md#schedule-a-provider) during creation. Check the schedule and feeds before choosing **Enable mandate**. Pausing or deleting a mandate preserves its saved findings.
 
 **Profile settings** contains working hours, alerts and [provider access](sources.md#choose-data-providers). These apply across mandates, as do the portfolio, model and history retention.
 
@@ -68,7 +68,7 @@ In a [multi-agent study](research-vault.md#start-a-study), agents take turns wit
 ## Read the evidence
 
 - **Findings → Ranked findings** shows the latest decision for each enabled mandate at its current revision. When no current decisions are available, **All mandates** shows the [latest saved review](screenshots/latest-saved-review.png) separately, if one exists. It may come from an earlier configuration or a replay. Filter by **Research mandate** to see more decisions. Open **View decision report** for the saved snapshot, the analyst’s reasoning, independent checks and any later paper outcome.
-- **Findings → For review** keeps every `REVIEW` decision, newest first, including historical replays. The same market can appear more than once. A score ranks ideas for investigation and does not predict returns.
+- **Findings → For review** keeps every `REVIEW` decision, newest first, including historical replays. The same market can appear more than once. **Observed** dates the quote and **Decision** dates the review, when recorded. **Review priority** rounds the ranking to a whole number. Expand **Evidence and checks** for its original value and scoring method. The ranking does not predict returns.
 - **Findings → Saved reports** lists saved decisions and completed studies. Each report stays tied to the original observation. Expand the timeline to inspect the evidence and any gaps. Reports can contain private research text.
 
 For the AMD example, [check the timestamps](operations.md#reading-recorded-comparisons). A tech benchmark comparison requires USD returns from the same UTC day, recorded no more than five minutes apart. A missing comparison can mean the observations did not line up.

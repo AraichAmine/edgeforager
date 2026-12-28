@@ -281,7 +281,7 @@ impl Settings {
         ensure!(
             !self.markets.is_empty()
                 || (self.rss.is_empty() && self.extras.is_empty() && !self.hacker_news),
-            "Choose a market for news and additional feeds, or select only MCP providers."
+            "Choose a market for news and additional feeds, or select only data providers."
         );
         let moves = self.extras.iter().any(|e| e == "event-moves");
         ensure!(

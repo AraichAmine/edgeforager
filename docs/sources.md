@@ -20,11 +20,11 @@ edgeforager sources snapshot recession --save
 
 4. **View it on the dashboard and customize providers.** Open or refresh the analyst’s **Findings** page:
    - Expand **Saved market data** to see the last saved snapshot, its timestamp, and any missing readings.
-   - Open **Data providers & MCP** to turn individual sources on or off.
+   - Open **Data providers** to turn individual sources on or off.
 
 ## Schedule a provider
 
-Open **Mandates → + New mandate → Choose MCP providers**, or select an existing mandate and open **Data feeds → MCP providers**. These cards use the built-in connectors exposed by the Model Context Protocol server. Scheduling does not require an MCP client or a running server.
+Open **Mandates → + New mandate → Choose data providers**, or select an existing mandate and open **Data feeds → Data providers**. These cards use the built-in connectors exposed by the Model Context Protocol server. Scheduling does not require an MCP client or a running server.
 
 1. Select a provider, choose an action and enter public parameters. For example, select **FRED → FRED signal** and enter `DGS10` for the series ID. Use **Add another** to request another series or action.
 2. Review the public preview and save the feeds. **Scan schedule** sets the interval. New mandates start paused. Enable the mandate and start research when ready.
@@ -42,7 +42,7 @@ edgeforager collect --dry-run
 
 ## Choose data providers
 
-Open **Profile settings → Provider access** or **Findings → Data providers & MCP**. Expand **Available tools and snapshot topics** for the six read-only tools and nine topic IDs. **Connect an agent via MCP** shows the local setup. Expand a provider to see its action names, parameters and any disabled dependencies.
+Open **Profile settings → Provider access** or **Findings → Data providers**. Expand **Available tools and snapshot topics** for the six read-only tools and nine topic IDs. **Connect an agent via MCP** shows the local setup. Expand a provider to see its action names, parameters and any disabled dependencies.
 
 Check the sources you want and press **Save providers**. **Disable all** and **Enable all** save immediately. Changes apply to the next public query, including requests from connected agents. All sources are available by default. Opening the settings page makes no data requests.
 
