@@ -128,7 +128,7 @@ fi
 
 if [[ "$(uname -s)" == Darwin && -f "$(dirname "${BASH_SOURCE[0]}")/deploy/macos-analyst.sh" ]]; then
   if [[ "$1" == --help || "$1" == -h ]]; then
-    echo 'Apple silicon: ./install.sh --check (see docs/macos.md)'
+    echo 'Apple silicon: ./install.sh --check starts a temporary collector sandbox and may pull images. See docs/macos.md.'
     exit 0
   fi
   exec bash "$(dirname "${BASH_SOURCE[0]}")/deploy/macos-analyst.sh" "$@"

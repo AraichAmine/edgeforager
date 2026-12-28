@@ -19,7 +19,27 @@ Repeat the PATH line in new terminals. Use `edgeforager upgrade` to update this 
 
 ## Prepare for local scans
 
-Install [Homebrew](https://brew.sh/) and run `brew install coreutils` for `gtimeout`. Follow the [OpenShell for macOS guide](https://docs.nvidia.com/openshell/latest/about/installation) to start a local gateway. Check `openshell status -o json` for a connected HTTPS gateway on `localhost`, `127.0.0.1` or `[::1]`. Live scans reject remote endpoints. OpenShell needs permission to pull the [sandbox images](getting-started.md#prepare-for-analyst-scans). Continue to [Start research](#start-research).
+Install [Homebrew](https://brew.sh/) and run `brew install coreutils` for `gtimeout`. Follow the [OpenShell for macOS guide](https://docs.nvidia.com/openshell/latest/about/installation) to start a local gateway. OpenShell needs permission to pull the [sandbox images](getting-started.md#prepare-for-analyst-scans).
+
+Run `openshell status -o json`. Check for `connected` and an HTTPS server on `localhost`, `127.0.0.1` or `[::1]`. Live scans reject remote endpoints. A connected gateway can still fail to start a sandbox.
+
+From a source checkout, run `./install.sh --check`. It starts a temporary sandbox with the collector image and policy, runs `/bin/true` and requests deletion. The first run may download images. It needs no model, provider credentials or research profile.
+
+With the prebuilt analyst, after confirming the local endpoint above, test the runtime with a disposable sandbox using OpenShell's default policy. Wait for a successful exit before you [start research](#start-research).
+
+```bash
+openshell sandbox create --from docker.io/library/debian:trixie-slim \
+  --no-auto-providers --no-keep --no-tty -- /bin/true
+```
+
+### If the local gateway cannot start a sandbox
+
+Keep a working Docker, Podman or other runtime. The following steps apply only to the OpenShell VM driver on Apple silicon.
+
+- **No suitable driver detected.** Some Homebrew installations, including OpenShell 0.1.12, need explicit VM selection. On a Mac with virtualization available, set `OPENSHELL_COMPUTE_DRIVER=vm` in the gateway service's `${XDG_CONFIG_HOME:-$HOME/.config}/openshell/gateway.env`. Create the directory and file if needed, preserving other settings. Run `brew services restart openshell` when no scans are active. Setting the variable in the client terminal alone does not configure the service.
+- **Missing or inaccessible `mke2fs`, `mkfs.ext4` or `debugfs`.** Run `brew install e2fsprogs`. The gateway service must be able to use the tools in `$(brew --prefix e2fsprogs)/sbin`. If already installed, check the service's permissions and search path. Restart the service after changing its environment.
+
+Repeat the connection and sandbox checks. If provisioning still fails, inspect the gateway logs and verify image registry access.
 
 ## Install the analyst from source
 
