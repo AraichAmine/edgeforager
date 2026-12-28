@@ -31,7 +31,6 @@ fn cli(seconds: u64) -> Command {
     cmd
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn local_gateway(status: &V) -> Result<String> {
     let server = status["server"]
         .as_str()
@@ -53,8 +52,7 @@ fn local_gateway(status: &V) -> Result<String> {
 
 // The collector, analyst and verifier must use the same gateway, even if
 // another terminal changes the active OpenShell profile during a scan.
-#[cfg(target_os = "macos")]
-fn mac_gateway() -> Result<&'static str> {
+fn pinned_gateway() -> Result<&'static str> {
     static ENDPOINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     if let Some(url) = ENDPOINT.get() {
         return Ok(url);
@@ -64,8 +62,8 @@ fn mac_gateway() -> Result<&'static str> {
         .args(["status", "-o", "json"])
         .stdin(Stdio::null())
         .output()
-        .context("Check gtimeout (Homebrew coreutils) and OpenShell")?;
-    ensure!(out.status.success(), "Check openshell status on this Mac");
+        .context("Check the timeout command and OpenShell")?;
+    ensure!(out.status.success(), "Check openshell status on this host");
     let endpoint = local_gateway(&serde_json::from_slice(&out.stdout)?)?;
     Ok(ENDPOINT.get_or_init(|| endpoint))
 }
@@ -82,16 +80,17 @@ impl std::fmt::Display for GatewayUnavailable {
 pub(crate) fn openshell(seconds: u64) -> Result<Command> {
     let mut cmd = cli(seconds);
     cmd.stdin(Stdio::null());
-    #[cfg(target_os = "macos")]
-    cmd.env_remove("OPENSHELL_GATEWAY_INSECURE").env(
-        "OPENSHELL_GATEWAY_ENDPOINT",
-        mac_gateway().context(GatewayUnavailable)?,
-    );
+    if cfg!(target_os = "macos") || docker_enabled() {
+        cmd.env_remove("OPENSHELL_GATEWAY_INSECURE").env(
+            "OPENSHELL_GATEWAY_ENDPOINT",
+            pinned_gateway().context(GatewayUnavailable)?,
+        );
+    }
     Ok(cmd)
 }
 
 #[test]
-fn mac_private_research_requires_a_connected_loopback_gateway() {
+fn private_research_requires_a_connected_loopback_gateway_when_pinned() {
     for server in [
         "https://localhost:17670",
         "https://127.0.0.1:17670",
@@ -138,6 +137,30 @@ fn policy_ok(p: &V, name: &str) -> bool {
             .is_none_or(|net| net.as_object().is_some_and(|m| m.is_empty()))
 }
 
+// The VM driver supplies /sandbox. Docker uses the image's WORKDIR instead.
+// Keep selection explicit and restrict it to the two versioned images.
+fn docker_enabled() -> bool {
+    cfg!(target_os = "linux")
+        && std::env::var_os("EDGEFORAGER_OPENSHELL_DOCKER").as_deref()
+            == Some(std::ffi::OsStr::new("1"))
+}
+
+fn agent_image(docker: bool) -> &'static str {
+    if docker {
+        "localhost/edgeforager-openclaw:2026.12.16"
+    } else {
+        "ghcr.io/openclaw/openclaw:2026.12.16"
+    }
+}
+
+#[test]
+fn docker_build_uses_the_same_openclaw_release_as_the_vm() {
+    let script = include_str!("../../deploy/wsl.sh");
+    assert!(script.contains(&format!("FROM {}@sha256:", agent_image(false))));
+    assert!(script.contains(&format!("image={}", agent_image(true))));
+    assert!(script.contains("WORKDIR /sandbox\n"));
+}
+
 pub(super) struct Sandbox {
     pub name: String,
 }
@@ -165,7 +188,7 @@ impl Sandbox {
                 "--name",
                 &name,
                 "--from",
-                "ghcr.io/openclaw/openclaw:2026.12.16",
+                agent_image(docker_enabled()),
                 "--policy",
             ])
             .arg(policy)

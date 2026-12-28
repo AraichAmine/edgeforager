@@ -42,6 +42,8 @@
 | macOS | Intel x64 | Unsupported | No installer |
 | Windows | All processors | Unsupported | No installer |
 
+**Windows experiment.** [Test the Linux build on WSL 2](docs/wsl.md) with Ubuntu ARM64 and Docker Engine. This source-only path has been tried on an RTX Spark N1X. It requires a different OpenShell setup from the Linux GPU installer.
+
 - **Works offline** with the bundled replay data, planning tools and saved research. [34 public data sources](docs/sources.md) need network access.
 - **Live scans** need a connected OpenShell gateway. Apple silicon runs the sandboxes locally without a separate Linux computer. Model-backed research also needs a [configured model](docs/private-model.md). The starter price watch needs no model.
 - **Telegram** requires [pairing a bot](docs/telegram.md). Sending a test contacts Telegram. Local notifications work without a bot.
