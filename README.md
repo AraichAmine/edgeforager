@@ -48,6 +48,8 @@ edgeforager dashboard
 
 Open [Findings](http://127.0.0.1:18895/) and select **Start research**. Keep the terminal open. The first watch records a baseline. Check **Activity → Latest checks** for progress and **Profile settings → Alerts** for later moves.
 
+Looking for [Homebrew or Debian packages](docs/packages.md)? Use them only with releases that list those assets.
+
 ### Upgrade or uninstall
 
 If research is running, select **Stop** in **Findings** and wait for cleanup. Press Ctrl+C in the dashboard terminal.
@@ -55,7 +57,7 @@ If research is running, select **Stop** in **Findings** and wait for cleanup. Pr
 - **Upgrade** with `edgeforager upgrade`. If your installation doesn't recognize the command, rerun the [installer](#install-and-get-started) to install the latest stable release.
 - **Uninstall** with `edgeforager uninstall`.
 
-Both commands preserve your profile, research and models.
+Both commands preserve your profile, research and models. For a package installation, use [your package manager](docs/packages.md) instead.
 
 ### Build from source
 
@@ -76,6 +78,8 @@ Clone this repository and enter the checkout. On [Apple silicon](docs/macos.md#i
 <a id="get-involved"></a>
 
 ## Contribute
+
+See [what changed](CHANGELOG.md), [what’s next](ROADMAP.md) and [how decisions are made](GOVERNANCE.md). You can also [share a research mandate](docs/mandates.md) with a reproducible example.
 
 **[Pick a good first issue](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)** or [browse issues that need help](https://github.com/weijianzhg/edgeforager/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22). The [contributor guide](CONTRIBUTING.md) covers where to find the code, how to run tests and what to include in a pull request.
 
@@ -156,6 +160,12 @@ Four minutes later, the analyst sent the [Telegram alert](docs/telegram.md) belo
 |---|---|
 | `edgeforager demo` | Explore examples offline in a separate local dashboard |
 | `edgeforager doctor` | Check the installation and see suggested fixes |
+| `edgeforager status --json` | Inspect watch activity and saved checks |
+| `edgeforager why --last-scan` | [Explain the latest watch check](docs/history.md) |
+| `edgeforager history CRWV` | List saved CoreWeave decisions |
+| `edgeforager diff CRWV` | Compare two [research snapshots](docs/history.md) |
+| `edgeforager mandates search` | Find [research templates](docs/mandates.md) to preview and install paused |
+| `edgeforager backup` | [Save or recover a profile](docs/recovery.md) |
 | `edgeforager watch --dry-run` | Preview enabled watches before contacting market providers |
 | `edgeforager setup` | Create or edit your private profile |
 | `edgeforager dashboard` | Serve the local research dashboard at [127.0.0.1:18895](http://127.0.0.1:18895/) |

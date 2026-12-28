@@ -2,6 +2,8 @@
 
 Start with the [offline replay](docs/getting-started.md#first-replay) and [architecture](ARCHITECTURE.md). Use a Linux checkout with the [Rust build tools](docs/rust-install.md).
 
+Check the [roadmap](ROADMAP.md) and [decision process](GOVERNANCE.md). For a new research example, follow the [mandate guide](docs/mandates.md). Record user-visible changes under [Unreleased](CHANGELOG.md#unreleased).
+
 ## Run the tests
 
 For changes to model providers, supported platforms or background research, follow the [compatibility testing guide](docs/compatibility-testing.md). It includes a participant script, a model switching exercise and a way to verify that scans continue after disconnecting.
@@ -19,7 +21,7 @@ On Apple silicon, check the default build with `cargo test --locked --all-target
 
 ```bash
 export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/release/edgeforager"
-cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test dashboard --test event_moves --test monitor --test collection --test replay --test onboarding --test demo --test doctor --test live
+cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test dashboard --test event_moves --test monitor --test collection --test replay --test onboarding --test demo --test doctor --test live --test insights --test templates --test recovery
 ```
 
 For a focused change, run `cargo test --locked --test collection` for public plan handling, `cargo test --locked --test replay` for the offline CLI or `cargo test --locked research::market` for pricing and scoring. Run the [offline benchmark](docs/rust-install.md#check-correctness-and-measure-offline-replay) when comparing replay performance with a trusted historical checkout.
@@ -87,6 +89,6 @@ Use [GitHub Releases](https://github.com/weijianzhg/edgeforager/releases) in thi
 
 1. Choose a tested commit on `main`. Check the version in `Cargo.toml` and `Cargo.lock`. Push the matching new `vMAJOR.MINOR.PATCH` tag on that commit.
 2. The [release workflow](.github/workflows/release.yml) builds the analyst for Linux x64, Linux ARM64 and Apple silicon. It tests fresh installs, upgrades and corrupt downloads. A tag creates a **draft** after all checks pass. Pull requests touching release tooling exercise the same packaging without release permissions.
-3. Review the notes, three executables, `install.sh`, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
+3. Review the notes, three executables, two Debian packages, `edgeforager.rb`, `install.sh`, `LICENSES.txt` and `SHA256SUMS`. Check the tag and commit. Publish the draft as the latest release only when ready. Fix a published build with a new version.
 
 After publishing, test the [README installation commands](README.md#install-and-get-started) from a clean account without GitHub credentials. Check that the installer selects the right asset and verifies its checksum. Keep setup separate so users can install before configuring OpenClaw.
