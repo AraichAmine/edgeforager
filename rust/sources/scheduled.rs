@@ -20,6 +20,9 @@ pub struct Plugin {
 }
 
 const MAX_ACTIONS: usize = 34;
+const YAHOO_PERIODS: &[&str] = &[
+    "1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max",
+];
 fn schedulable(name: &str) -> bool {
     // Directory lookups have no observations. Do not allow arbitrary URLs.
     !matches!(name, "web.fetch_page" | "fred.list_series")
@@ -117,6 +120,20 @@ pub fn check_access(plugins: &[Plugin]) -> Result<()> {
     if plugins.is_empty() {
         return Ok(());
     }
+    // Check at preview, save and execution, not when loading the roster.
+    // Previously accepted values must remain editable in the dashboard.
+    for plugin in plugins {
+        if plugin.provider == "yahoo"
+            && plugin.action == "get_history"
+            && let Some(period) = plugin.params.get("period")
+        {
+            ensure!(
+                period.as_str().is_some_and(|s| YAHOO_PERIODS.contains(&s)),
+                "Choose a Yahoo Finance history period from {} or leave it blank for 3mo.",
+                YAHOO_PERIODS.join(", ")
+            );
+        }
+    }
     let allowed = enabled()?;
     let missing = dependencies(plugins)
         .difference(&allowed)
@@ -147,8 +164,14 @@ pub fn catalogue() -> Result<V> {
                 let params = def
                     .params
                     .iter()
-                    .map(|p| json!({"name":p.name,"kind":kind(p),"required":p.required,
-                            "range":(kind(p)=="integer").then(||integer_range(def.full_name,p.name))}))
+                    .map(|p| {
+                        let mut spec = json!({"name":p.name,"kind":kind(p),"required":p.required,
+                            "range":(kind(p)=="integer").then(||integer_range(def.full_name,p.name))});
+                        if def.full_name == "yahoo.get_history" && p.name == "period" {
+                            spec["choices"] = json!(YAHOO_PERIODS);
+                        }
+                        spec
+                    })
                     .collect::<Vec<_>>();
                 let required = research::required_providers(&id, action);
                 let missing = required.difference(&allowed).collect::<Vec<_>>();

@@ -334,6 +334,11 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
         })
         .map(|d| d.format("%e %b %Y, %H:%M:%S UTC").to_string())
         .unwrap_or_else(|| field(&c["observed_utc"]));
+    let decision = c["created_utc"]
+        .as_str()
+        .and_then(|s| s.parse::<chrono::DateTime<chrono::Utc>>().ok())
+        .map(|d| format!(" · Decision {}", d.format("%e %b %Y, %H:%M:%S UTC")))
+        .unwrap_or_default();
     let title = if base && n["route"].is_object() {
         format!(
             "{} → {}",
@@ -351,7 +356,7 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
     let cls = if valid { "good" } else { "neutral" };
     let score = a["alpha_score"]
         .as_f64()
-        .map(|s| format!("Score {s:.1} / 100"))
+        .map(|s| format!("Review priority {s:.0} / 100"))
         .unwrap_or_else(|| "Unscored".into());
     let mut reason = explanation(c, base);
     if let Some(gap) = a["evidence_gaps"][0].as_str() {
@@ -377,6 +382,17 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
         }
     };
     entry("Quote details", facts);
+    if let Some(points) = a["alpha_score"].as_f64() {
+        entry(
+            "Review priority",
+            format!(
+                "{points:.1} out of 100. The ranking weighs estimated edge after costs, cost efficiency, liquidity, news and portfolio fit. It does not predict the chance of a profit."
+            ),
+        );
+        if let Some(basis) = a["score_basis"].as_str() {
+            entry("Scoring method", esc(basis));
+        }
+    }
     if let Some(mode) = source {
         let feed = match (base, venue, mode) {
             (true, _, "archive") => "Recorded Base pool quotes",
@@ -480,7 +496,7 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
     format!(
         r#"<article class="finding" data-key="{key}">
         <div class="line"><b>{title}</b><span class="tag {cls}">{}</span><span class="score">{score}</span></div>
-        <small class="origin">{mandate}{} · {} · {time}</small>
+        <small class="origin">{mandate}{} · {} · Observed {time}{decision}</small>
         <div class="finding-body"><div><h3>Why this result?</h3><p>{reason}</p></div>{chart}</div>
         {comparisons}{test}{link}<details class="evidence"><summary>Evidence and checks</summary>
             <dl>{evidence}</dl>
@@ -497,6 +513,26 @@ pub(super) fn render(c: &V, dir: &Path, history: &super::filters::History) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_reviews_keep_observation_and_decision_times_separate() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut card = json!({"verdict":"REVIEW", "snapshot_id":"sample",
+            "alpha_metrics":{"instrument":"DEMO"}, "observed_utc":"2026-01-01T12:00:00Z"});
+        for minute in ["01", "02"] {
+            card["card_id"] = json!(format!("card-{minute}"));
+            card["created_utc"] = json!(format!("2026-01-01T12:{minute}:00Z"));
+            let html = render(&card, dir.path(), &Default::default());
+            assert!(html.contains("12:00:00 UTC · Decision"));
+            assert!(html.contains(&format!("12:{minute}:00 UTC")));
+            assert!(html.contains(&format!("#/reports/card-{minute}")));
+        }
+        card.as_object_mut().unwrap().remove("created_utc");
+        let old = render(&card, dir.path(), &Default::default());
+        assert!(old.contains("12:00:00 UTC"));
+        assert!(!old.contains(" · Decision "));
+        Ok(())
+    }
 
     #[test]
     fn base_uses_the_matching_size_and_original_route() -> anyhow::Result<()> {
@@ -560,7 +596,7 @@ mod tests {
     #[test]
     fn stock_explains_model_and_distinguishes_rejection_from_edge() {
         let c = json!({"verdict":"REJECT","source_mode":"live-openshell-a",
-            "alpha_metrics":{"instrument":"Example <img>","direction":"MEAN_REVERSION_LONG",
+            "alpha_metrics":{"instrument":"Example <img>","alpha_score":89.3,"score_basis":"<method>","direction":"MEAN_REVERSION_LONG",
                 "ranked_universe":[{"venue":"equities-public","symbol":"ABC","price":20,"change_pct":-2.0}],
                 "gross_edge_bps":30,"modeled_cost_bps":10,"expected_edge_bps":20},
             "analyst_summary":"<script>untrusted</script>", "validator_flags":["<bad>"],
@@ -569,6 +605,9 @@ mod tests {
         for fact in [
             "Yahoo Finance",
             "−2.000%",
+            "Review priority 89 / 100",
+            "It does not predict the chance of a profit.",
+            "&lt;method&gt;",
             "move reverses",
             "Validation failed",
             "+20.00 bp",

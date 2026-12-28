@@ -6,16 +6,7 @@ Run EdgeForager and Telegram alerts on the Mac itself. The analyst runs as a nat
 
 Use a native terminal on an Apple silicon Mac. Run `uname -m` and check for `arm64`. If you see `x86_64` on Apple silicon, reopen Terminal without Rosetta before installing.
 
-The standard installer includes the analyst, its matching Linux worker, sandbox policies, model catalog and replay data. It needs no Rust, Zig, Python or source checkout.
-
-```bash
-curl -fsSL https://github.com/weijianzhg/edgeforager/releases/latest/download/install.sh | bash
-export PATH="$HOME/.local/share/edgeforager:$PATH"
-command -v edgeforager
-edgeforager models list
-```
-
-Repeat the PATH line in new terminals. Use `edgeforager upgrade` to update this installation or `edgeforager uninstall` to remove it. Stop running scans first. Both commands keep your research and profile.
+Follow the [standard installation steps](../README.md#install-and-get-started). The package includes the matching Linux worker, sandbox policies, model catalog and replay data. See [upgrade and uninstall](../README.md#upgrade-or-uninstall) for existing installations.
 
 ## Prepare for local scans
 
@@ -25,7 +16,9 @@ Run `openshell status -o json`. Check for `connected` and an HTTPS server on `lo
 
 From a source checkout, run `./install.sh --check`. It starts a temporary sandbox with the collector image and policy, runs `/bin/true` and requests deletion. The first run may download images. It needs no model, provider credentials or research profile.
 
-With the prebuilt analyst, after confirming the local endpoint above, test the runtime with a disposable sandbox using OpenShell's default policy. Wait for a successful exit before you [start research](#start-research).
+With the installed analyst, [check your setup](getting-started.md#check-your-setup) and run `edgeforager doctor --sandbox`. This also checks the collector policy, uploads the bundled Linux worker and verifies its version before cleanup.
+
+If your build lacks `doctor`, after confirming the local endpoint above, test the runtime with a disposable sandbox using OpenShell's default policy. Wait for a successful exit before you [start research](#start-research).
 
 ```bash
 openshell sandbox create --from docker.io/library/debian:trixie-slim \
@@ -42,6 +35,8 @@ Keep a working Docker, Podman or other runtime. The following steps apply only t
 Repeat the connection and sandbox checks. If provisioning still fails, inspect the gateway logs and verify image registry access.
 
 ## Install the analyst from source
+
+The default Rust checkout can run the offline demo and replay without a Linux worker. The following source build adds the private analyst and live scans.
 
 For development or source builds, use Xcode Command Line Tools, Homebrew, Python 3 and [rustup](https://rustup.rs/). Use stable Rust 1.94.1 or newer.
 

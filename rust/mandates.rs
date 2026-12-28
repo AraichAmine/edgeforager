@@ -70,7 +70,7 @@ pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
     save_json(home().join("mandates.json"), &json!([example]))
 }
 
-fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
+pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
     let path = home().join("mandates.json");
     let mut extra: Vec<Mandate> = if path.try_exists()? {
         serde_json::from_value(read_json(path)?)?
@@ -102,7 +102,7 @@ pub fn load() -> Result<Vec<Mandate>> {
     };
     entries(&p, Settings::load()?)
 }
-fn is_prices_only(roster: &[Mandate]) -> bool {
+pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
     active.peek().is_some()
         && active.all(|m| {
@@ -182,7 +182,6 @@ pub fn save(data: &V) -> Result<V> {
                 settings.news_interval = list[index].settings.news_interval;
                 settings.retention_days = list[0].settings.retention_days;
                 settings.plan("", true)?;
-                crate::sources::scheduled::check_access(&settings.plugins)?;
                 list[index].settings = settings;
             } else if action == "create" && data["suggest_feeds"] == true {
                 // Use only local deterministic suggestions for this paused
@@ -203,6 +202,10 @@ pub fn save(data: &V) -> Result<V> {
                     let shared = list[0].settings.clone();
                     list[index].inherit_schedule(&shared);
                 }
+            }
+            if action == "create" {
+                // Check copied feeds too, including values saved by older versions.
+                crate::sources::scheduled::check_access(&list[index].settings.plugins)?;
             }
             list[index].name = name.to_owned();
             list[index].question = q.to_owned();

@@ -82,6 +82,10 @@ if [[ "$os_name" == Darwin ]] && ! command -v gtimeout >/dev/null; then
 fi
 echo "Run in this terminal:"
 echo '  export PATH="$HOME/.local/share/edgeforager:$PATH"'
+echo 'Try it offline without a profile or gateway:'
+echo '  edgeforager demo'
+echo 'For live research, run these commands after exiting the demo:'
 echo '  edgeforager setup'
+echo '  edgeforager doctor'
 echo '  edgeforager dashboard'
 )

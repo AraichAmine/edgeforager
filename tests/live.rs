@@ -3,7 +3,7 @@ use std::{
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
-    process::{Command, Stdio},
+    process::Command,
     sync::Mutex,
     time::Duration,
 };
@@ -12,6 +12,7 @@ use std::{
 // inherit an open write fd from `fs::copy`/`fs::write` and trigger `ETXTBSY`.
 static SERIAL: Mutex<()> = Mutex::new(());
 
+#[cfg(any(analyst_host, windows))]
 #[test]
 fn install_and_setup_are_separate() -> anyhow::Result<()> {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -22,6 +23,9 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     let (installer, dest) = ("Install.cmd", "Programs/EdgeForager");
     #[cfg(unix)]
     let (installer, setup, dest) = ("install.sh", "setup.sh", ".local/share/edgeforager");
+    #[cfg(windows)]
+    fs::copy("deploy/windows/Install.cmd", path.join(installer))?;
+    #[cfg(unix)]
     fs::copy(installer, path.join(installer))?;
     #[cfg(unix)]
     fs::copy(setup, path.join(setup))?;
@@ -72,6 +76,8 @@ fn install_and_setup_are_separate() -> anyhow::Result<()> {
     for args in [
         &["setup", "--help"][..],
         &["dashboard", "--help"],
+        &["demo", "--help"],
+        &["doctor", "--help"],
         &["run", "--help"],
         &["watch", "--help"],
         &["alerts", "pair", "--help"],
@@ -151,8 +157,8 @@ esac
     assert!(check_err.contains("demo/example (hosted)"), "{check_err}");
     let mut hosted = live()
         .args(["--model", "demo/example", "--symbol", "AAPL"])
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()?;
     hosted.stdin.take().unwrap().write_all(b"n\n")?;
     let declined = hosted.wait_with_output()?;
@@ -436,6 +442,7 @@ fn startup_is_opt_in_and_reversible_for_this_user() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(any(analyst_host, windows))]
 #[test]
 fn maintenance_only_manages_the_installed_copy() -> anyhow::Result<()> {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

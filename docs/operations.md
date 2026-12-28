@@ -55,7 +55,7 @@ Live analysis checks receipt coverage, price age, reference skew, matching marke
 
 ## Choose what to collect
 
-In **Mandates → Data feeds**, select markets or [MCP providers](sources.md#schedule-a-provider), enter public symbols and topics, then inspect **Public request preview** before choosing **Save feeds**. Saving settings does not launch a scan. Providers can see requested symbols, topics and timing. Keep sensitive criteria in **Mandates → Instructions**.
+In **Mandates → Data feeds**, select markets or [Data providers](sources.md#schedule-a-provider), enter public symbols and topics, then inspect **Public request preview** before choosing **Save feeds**. Saving settings does not launch a scan. Providers can see requested symbols, topics and timing. Keep sensitive criteria in **Mandates → Instructions**.
 
 | Control | Available choices |
 |---|---|
