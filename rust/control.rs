@@ -58,7 +58,13 @@ fn lock(name: &str) -> Result<File> {
 }
 
 fn occupied(name: &str) -> Result<bool> {
-    match lock(name)?.try_lock() {
+    // Reading status must not create lock files or require a writable profile.
+    let file = match File::open(state().join(name)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    match file.try_lock() {
         Ok(()) => Ok(false),
         Err(fs::TryLockError::WouldBlock) => Ok(true),
         Err(e) => Err(e.into()),

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Gold and silver divergence",
+  "author": "EdgeForager contributors",
+  "license": "Apache-2.0",
+  "question": "Has silver moved further than gold since the previous close?",
+  "method": "Compare the absolute percentage moves of silver and gold futures. Show signed daily changes alongside the difference in magnitudes. Cite the two contracts and their quote times.",
+  "invalidation": "Leave the question open if the sessions differ or a contract is rolling. Similar absolute moves weaken a claim that silver is moving more sharply.",
+  "example_output": "Illustrative result — Silver fell 1.9% and gold rose 0.3%. Silver moved 1.6 percentage points further in absolute terms.",
+  "interval_seconds": 3600,
+  "feeds": {
+    "kind": "quotes",
+    "commodities": ["SI=F", "GC=F"]
+  }
+}

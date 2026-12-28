@@ -1,5 +1,7 @@
 //! Explicit public queries in pure Rust. Only the provider selection can be changed over loopback.
 mod core;
+#[cfg(analyst_host)]
+pub(crate) use core::enabled as enabled_providers;
 mod crypto;
 mod economy;
 mod global_data;

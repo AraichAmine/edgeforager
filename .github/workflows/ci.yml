@@ -26,7 +26,7 @@ jobs:
       - name: Check for changes to the Mac analyst or installer
         id: scope
         run: |
-          if ! git diff --quiet HEAD^ HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
+          if ! git diff --quiet HEAD^ HEAD -- Cargo.toml Cargo.lock build.rs rust/ tests/ mandates/ config/ policies/ edgeforager install.sh setup.sh deploy/macos-analyst.sh deploy/release/macos-worker.sh .github/workflows/ci.yml; then
             echo 'mac=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Test and package the Rust EC2 launcher
@@ -58,7 +58,7 @@ jobs:
         run: |
           export EDGEFORAGER_GUEST_BIN="$PWD/target/aarch64-unknown-linux-gnu/debug/edgeforager"
           cargo test --locked --features macos-analyst --bin edgeforager --test analyst --test dashboard --test event_moves --test monitor --test collection --test replay --test onboarding
-          cargo test --locked --features macos-analyst --test live --test doctor --test demo
+          cargo test --locked --features macos-analyst --test live --test doctor --test demo --test insights --test templates --test recovery
           target/debug/edgeforager alerts pair --help
           target/debug/edgeforager alerts test --help
 

@@ -120,7 +120,28 @@ pub fn current(id: &str, revision: &str) -> Result<Option<Mandate>> {
         .into_iter()
         .find(|m| m.enabled && m.id == id && m.revision() == revision))
 }
+/// A template supplies a complete feed selection. Reuse the dashboard's
+/// revision check, unique names, provider permissions and atomic roster write.
+pub(crate) fn install_template(name: &str, question: &str, settings: Settings) -> Result<V> {
+    ensure!(
+        home().join("profile.json").is_file(),
+        "Run edgeforager setup before installing a mandate."
+    );
+    let revision = load()?[0].revision();
+    save_with_template(
+        &json!({
+            "action": "create", "from": PRIMARY, "revision": revision,
+            "name": name, "question": question
+        }),
+        Some(settings),
+    )
+}
+
 pub fn save(data: &V) -> Result<V> {
+    save_with_template(data, None)
+}
+
+fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
     let _guard = lock()?;
     let mut p = profile()?;
     let mut list = entries(&p, Settings::load()?)?;
@@ -172,7 +193,14 @@ pub fn save(data: &V) -> Result<V> {
                 !q.is_empty() && q.len() <= 4096,
                 "Write between 1 and 4096 bytes of instructions."
             );
-            if action == "create" && data.get("plugins").is_some() && data["plugins"] != json!([]) {
+            if let Some(mut settings) = template {
+                settings.retention_days = list[0].settings.retention_days;
+                settings.plan("", true)?;
+                list[index].settings = settings;
+            } else if action == "create"
+                && data.get("plugins").is_some()
+                && data["plugins"] != json!([])
+            {
                 let mut settings = Settings::defaults()?;
                 settings.markets.clear();
                 settings.base_status = false;

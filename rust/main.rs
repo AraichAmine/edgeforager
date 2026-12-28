@@ -20,6 +20,8 @@ mod doctor;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod evidence;
 mod feed;
+#[cfg(analyst_host)]
+mod insights;
 mod live;
 #[cfg(analyst_host)]
 mod mandates;
@@ -27,6 +29,8 @@ mod movements;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod plan;
 mod public_text;
+#[cfg(analyst_host)]
+mod recovery;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod research;
 #[cfg(analyst_host)]
@@ -35,6 +39,8 @@ mod sources;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod starter;
 mod system;
+#[cfg(analyst_host)]
+mod templates;
 #[cfg(analyst_host)]
 mod verify;
 mod warehouse;

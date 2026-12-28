@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Base price gaps after costs",
+  "author": "EdgeForager contributors",
+  "license": "Apache-2.0",
+  "question": "Is there a WETH and USDC price gap on Base after estimated costs?",
+  "method": "Compare the recorded pool quotes for both fixed sizes. Identify the original route and block, then separate the gross spread from network costs. A quote cannot establish whether a trade would fill.",
+  "invalidation": "Reject any positive gross gap that turns negative after costs. If the quote or the cost estimate is incomplete, leave the result open.",
+  "example_output": "Illustrative result — At 0.07 WETH the spread was 0.04 USDC and costs were 0.06 USDC. The net gap was negative.",
+  "interval_seconds": 900,
+  "feeds": {"kind": "base"}
+}

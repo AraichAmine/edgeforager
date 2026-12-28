@@ -121,7 +121,7 @@ fn newest_first(a: &Entry, b: &Entry) -> std::cmp::Ordering {
     b.completed.cmp(&a.completed).then_with(|| a.id.cmp(&b.id))
 }
 
-pub(super) fn overview(root: &Path) -> Result<(V, Option<String>)> {
+pub(crate) fn overview(root: &Path) -> Result<(V, Option<String>)> {
     let items = index(root)?;
     let latest_review = items
         .iter()

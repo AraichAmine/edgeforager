@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Chipmakers against the Nasdaq 100",
+  "author": "EdgeForager contributors",
+  "license": "Apache-2.0",
+  "question": "Is an NVDA move shared by AMD and the broader technology market?",
+  "method": "Compare NVDA and AMD with QQQ using the percentage change from each previous close. Report each gap in percentage points and the quote times. Treat QQQ as a proxy that also holds chipmakers.",
+  "invalidation": "Skip stale or mismatched sessions. If AMD moves as far as NVDA in the same direction relative to QQQ, the evidence for a company-specific move weakens.",
+  "example_output": "Illustrative result — NVDA trails QQQ by 2.1 points. AMD trails QQQ by 2.0 points. A wider sector move remains plausible.",
+  "interval_seconds": 1800,
+  "feeds": {
+    "kind": "quotes",
+    "stocks": ["NVDA", "AMD"],
+    "benchmark": "QQQ"
+  }
+}
