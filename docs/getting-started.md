@@ -127,7 +127,7 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-demo"
 ./edgeforager collect --dry-run
 ```
 
-Use `collection --dry-run` with proposed changes to see the settings without saving. Use `collect --dry-run` to see the public plan for a scan. Once OpenShell is ready, `./edgeforager collect` fetches one live snapshot without running the analyst.
+Use `collection --dry-run` with proposed changes to see the settings without saving. Use `watch --dry-run` to preview the distinct public plans for enabled mandates, including the starter watch. The preview includes news even if it is not due yet. Use `collect --dry-run` for one collection from Main research, even when that mandate is paused. Once OpenShell is ready, `./edgeforager collect` fetches one live snapshot without running the analyst.
 
 | Control | Behavior |
 |---|---|
@@ -284,6 +284,6 @@ Open [the dashboard](http://127.0.0.1:18895/) on your laptop. The dashboard has 
 | OpenShell disconnected | Check `openshell status`, VM driver availability and KVM access on microVM hosts. |
 | Missing weights | Verify model paths, split GGUF files and the server executable. |
 | AWS credential or HTTP 403 error | Verify the active identity, region and model permissions before retrying a billable probe. |
-| Different markets than expected | Run `./edgeforager collection` and `./edgeforager collect --dry-run` in the same data directory as the watcher. Check for an explicit market override. |
+| Different markets than expected | Run `./edgeforager watch --dry-run` in the same data directory as the watcher. Check for an explicit market override. |
 
 The [Rust install guide](rust-install.md) describes offline tests, upgrades and the native replay benchmark. Historical Python benchmark reports apply to earlier versions. Verify your own gateway, model and permissions before relying on a live deployment.

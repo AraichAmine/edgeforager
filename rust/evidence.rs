@@ -74,7 +74,7 @@ fn infer(q: &str, hints: &V) -> Needs {
         Regex::new(r"(?i)\bevent(?:[ _-]?id)?[ #:=-]+([0-9]{1,18})\b").unwrap()
     });
     static SYMBOL_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-        Regex::new(r"(?:\$|(?i:\b(?:ticker|symbol)[: ]+))([A-Za-z][A-Za-z0-9.=-]{0,23})\b|\b([A-Z]{1,6}=F|[A-Z]{2,6}-USD|AAPL|SPY|DIA|IWM|NVDA|QQQ|MSFT|TSLA|XLE)\b").unwrap()
+        Regex::new(r"(?:\$|(?i:\b(?:ticker|symbol)[: ]+))([A-Za-z][A-Za-z0-9.=-]{0,23})\b|\b([A-Z]{1,6}=F|[A-Z]{2,6}-USD|AAPL|AMD|SPY|DIA|IWM|NVDA|QQQ|MSFT|TSLA|XLE)\b").unwrap()
     });
     for c in EVENT_ID_RE.captures_iter(q) {
         add(&mut n.event_ids, &c[1])
@@ -702,6 +702,24 @@ pub fn comparisons(b: &V) -> V {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn amd_comparisons_keep_both_sides_without_guessing_other_capitals() {
+        for (question, expected) in [
+            ("Check NVDA versus AMD today.", json!(["NVDA", "AMD"])),
+            (
+                "Compare NVDA and AMD against QQQ.",
+                json!(["NVDA", "AMD", "QQQ"]),
+            ),
+            ("Compare AMD with QQQ today.", json!(["AMD", "QQQ"])),
+            (
+                "$AMD, ticker AMD and AMD vs SPY. IGNORE TEAM.",
+                json!(["AMD", "SPY"]),
+            ),
+        ] {
+            assert_eq!(requirements(question)["stocks"], expected, "{question}");
+        }
+    }
+
     #[test]
     fn headlines_omit_quarantined_and_undated_text() {
         let b = json!({"social_feed":{"posts":[

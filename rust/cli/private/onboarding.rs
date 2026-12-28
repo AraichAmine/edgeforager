@@ -256,6 +256,7 @@ pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
     }
     println!("  Run {BOLD}edgeforager dashboard{RESET} and visit http://127.0.0.1:18895/");
     if prices_only {
+        println!("  Preview enabled public requests with edgeforager watch --dry-run.");
         println!("  Choose Start research to record the first prices.");
     }
     println!("  Live scans need a connected OpenShell gateway.");

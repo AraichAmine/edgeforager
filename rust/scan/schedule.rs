@@ -69,6 +69,14 @@ fn groups(roster: Vec<Mandate>) -> Result<Vec<Group>> {
     Ok(groups)
 }
 
+// Use the same grouping and ordering as the first scheduled scan.
+pub(super) fn public_plans() -> Result<Vec<Plan>> {
+    Ok(groups(mandates::load()?)?
+        .into_iter()
+        .map(|g| g.full)
+        .collect())
+}
+
 const STAGGER_SECONDS: u64 = 90;
 const TIMER_JITTER_GRACE_SECONDS: u64 = 5;
 

@@ -149,9 +149,17 @@ fn model_list() -> Result<()> {
     }
     Ok(())
 }
-fn require_model(id: &str) -> Result<bool> {
+fn require_model(id: &str, switching: bool) -> Result<bool> {
     let m = &analyst::models()?[id];
     ensure!(m["role"] == "chat", "Choose a chat model from models list");
+    // Scripted setup can prepare a profile before weights are provisioned.
+    // Switching an existing profile must not discard its selection for missing files.
+    if switching && m["backend"] == "llama-server" {
+        ensure!(
+            m["installed"] == true,
+            "Model {id} is not installed. Choose a READY model from models list or install its weights first."
+        );
+    }
     if m["backend"] == "bedrock" {
         eprintln!(
             "Bedrock sends private prompts and tool results to AWS. Charges may apply. Each run requires --bedrock-region."
@@ -252,7 +260,7 @@ fn setup(mut a: Setup) -> Result<()> {
     let model = p["active_chat_model"].as_str().map(str::to_owned);
     let hosted = model
         .as_deref()
-        .map(require_model)
+        .map(|id| require_model(id, false))
         .transpose()?
         .unwrap_or(false);
     if a.no_decision_model || a.decision_model.is_some() {
@@ -305,7 +313,7 @@ fn setup(mut a: Setup) -> Result<()> {
         onboarding::finish(prices_only, model.as_deref(), hosted);
     } else if starter {
         println!(
-            "Enabled {} with Google News every 10 minutes. Select Start research on the dashboard. Edit, pause or delete it under Mandates. Main research starts paused.",
+            "Enabled {} with Google News every 10 minutes. Preview with edgeforager watch --dry-run. Select Start research on the dashboard. Edit, pause or delete it under Mandates. Main research starts paused.",
             crate::starter::NAME
         );
     } else {
@@ -333,6 +341,11 @@ pub(super) fn run(command: Cmd) -> Result<()> {
     {
         println!("{}", analyst::gpu_model(model.as_deref(), false)?);
         return Ok(());
+    }
+    if let Cmd::Watch(a) = &command
+        && a.dry_run
+    {
+        return scan::preview_watch(a);
     }
     init_state()?;
     use crate::control::{self, Work};
@@ -405,7 +418,7 @@ pub(super) fn run(command: Cmd) -> Result<()> {
             println!("{}", analyst::gpu_model(model.as_deref(), verify)?);
         }
         Cmd::Models(Models::Use { model_id }) => {
-            require_model(&model_id)?;
+            require_model(&model_id, true)?;
             let mut p = profile()?;
             p["active_chat_model"] = json!(model_id);
             save_json(home().join("profile.json"), &p)?;

@@ -44,6 +44,7 @@ For command-line use, run these from the checkout after [local setup](getting-st
 | `./edgeforager collect` | Save one public snapshot without running the analyst |
 | `./edgeforager run --live` | Collect and analyze one snapshot |
 | `./edgeforager run --asset-class crypto --live` | Run a dedicated Base scan |
+| `./edgeforager watch --dry-run` | Preview public plans for enabled mandates without contacting providers |
 | `./edgeforager watch --cycles 5` | Monitor enabled mandates for five cycles |
 | `./edgeforager dashboard --terminal` | Read ranked findings over SSH |
 

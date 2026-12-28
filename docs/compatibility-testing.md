@@ -15,7 +15,7 @@ Give each participant the installation guide and the three tasks below. Observe 
 Use the [native installer](desktop.md) on Linux and Apple silicon. Include both GPU and CPU-only systems, fresh accounts and existing OpenClaw users. Record OS version, architecture, detected hardware, model server and OpenClaw version. Keep VM and native results separate.
 
 1. Install on a fresh account without a compiler. Verify no profile or process appears. Run `edgeforager models list` and confirm the catalog is available outside the checkout.
-2. Run `edgeforager setup`, choose the starter watch and inspect `edgeforager collect --dry-run`. Check that the preview excludes private instructions.
+2. Run `edgeforager setup`, choose the starter watch and inspect `edgeforager watch --dry-run`. Confirm that Polymarket, Kalshi and the fixed Google News topics appear. Check that the preview excludes private instructions.
 3. Start a local OpenShell gateway. Open `edgeforager dashboard` and verify that **Start research** records a baseline. Disconnect the gateway and confirm a visible error without collecting outside the sandbox.
 4. On a dedicated test bot, pair and send one test only with the owner’s permission. Otherwise record delivery as unverified.
 
