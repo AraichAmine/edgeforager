@@ -757,6 +757,9 @@ function preview() {
 function fill(s) {
   original = s;
   previewSchedule();
+  fillFeeds(s);
+}
+function fillFeeds(s) {
   form.elements.benchmark.value = s.benchmark || "QQQ";
   for (const el of form.elements) {
     const val = s[el.name];
@@ -826,11 +829,8 @@ function planEvidence(retry = false) {
       apply.disabled = !result.changed;
       apply.onclick = () => {
         if (draft !== JSON.stringify([selected?.id, privateForm.elements.mandate.value.trim(), current()])) return planEvidence();
-        const saved = original;
-        savedPublic(result.settings, scheduleOnly);
-        original = saved;
-        preview();
-        previewSchedule();
+        // Stage suggestions without replacing the saved feeds or the schedule draft.
+        fillFeeds(result.settings);
         planEvidence();
         location.hash = "/collection";
       };
