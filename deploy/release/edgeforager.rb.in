@@ -1,0 +1,31 @@
+class Edgeforager < Formula
+  desc "Local market research and evidence review"
+  homepage "https://github.com/@REPO@"
+  url "https://github.com/@REPO@/releases/download/@TAG@/edgeforager-macos-arm64", using: :nounzip
+  version "@VERSION@"
+  sha256 "@edgeforager-macos-arm64@"
+  license "Apache-2.0"
+
+  depends_on arch: :arm64
+  depends_on :macos
+  depends_on "coreutils"
+
+  resource "notices" do
+    url "https://github.com/@REPO@/releases/download/@TAG@/LICENSES.txt", using: :nounzip
+    version "@VERSION@"
+    sha256 "@LICENSES.txt@"
+  end
+
+  def install
+    bin.install "edgeforager-macos-arm64" => "edgeforager"
+    resource("notices").stage { doc.install "LICENSES.txt" }
+  end
+
+  test do
+    ENV["EDGEFORAGER_HOME"] = testpath/"profile"
+    ENV["EDGEFORAGER_ROOT"] = testpath/"missing"
+    assert_match "inkling-2-mini", shell_output("#{bin}/edgeforager models list")
+    assert_match "package manager", shell_output("#{bin}/edgeforager uninstall 2>&1", 1)
+    refute_path_exists testpath/"profile/profile.json"
+  end
+end

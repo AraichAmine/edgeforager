@@ -46,6 +46,9 @@ jobs:
             Linux)   cp target/release/edgeforager "dist/edgeforager-linux-${RUNNER_ARCH,,}" ;;
           esac
           cargo +stable run --locked --release --example analyst_release -- test-install dist/edgeforager-*
+      - name: Build and test the native Debian package
+        if: runner.os == 'Linux'
+        run: bash deploy/release/debian.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-${{ matrix.os }}
@@ -69,10 +72,14 @@ jobs:
       - name: Pin the installer and verify the complete package
         run: |
           for script in deploy/windows/*.sh deploy/wsl.sh; do bash -n "$script"; done
+          mkdir packages
+          mv dist/edgeforager_*_amd64.deb dist/edgeforager_*_arm64.deb packages/
           args=(dist "$GITHUB_REPOSITORY")
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=("$GITHUB_REF_NAME"); fi
           cargo +stable run --locked --example analyst_release -- prepare "${args[@]}"
+          mv packages/*.deb dist/
           cd dist
+          sha256sum edgeforager_*.deb >> SHA256SUMS
           bash -n install.sh
           sha256sum -c SHA256SUMS
       - name: Parse both Windows installer entry points
@@ -90,9 +97,32 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  homebrew:
+    needs: package
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: analyst-release
+          path: dist
+      - name: Install and test the pinned formula using the local release assets
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          cd dist
+          shasum -a 256 -c SHA256SUMS
+          brew tap-new local/edgeforager --no-git
+          tap="$(brew --repository local/edgeforager)"
+          mkdir -p "$tap/Formula"
+          sed -E "s|https://github.com/[^/]+/[^/]+/releases/download/[^/]+/|file://$PWD/|g" \
+            edgeforager.rb > "$tap/Formula/edgeforager.rb"
+          brew install local/edgeforager/edgeforager
+          brew test local/edgeforager/edgeforager
+
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: package
+    needs: homebrew
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -110,4 +140,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft --generate-notes --title "EdgeForager $GITHUB_REF_NAME" \
             --notes "Use [the standard installer]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-and-get-started) on Apple silicon or Linux. For the experimental [Windows 11 WSL 2 setup]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/wsl.md), download edgeforager-windows.cmd." \
-            edgeforager-* install.sh LICENSES.txt SHA256SUMS
+            edgeforager-* edgeforager.rb edgeforager_*.deb install.sh LICENSES.txt SHA256SUMS

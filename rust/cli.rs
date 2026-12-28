@@ -53,6 +53,18 @@ enum Desktop {
 
 #[derive(Subcommand)]
 enum Cmd {
+    #[cfg(analyst_host)]
+    #[command(flatten)]
+    Insights(crate::insights::Commands),
+    #[cfg(analyst_host)]
+    #[command(flatten)]
+    Recovery(crate::recovery::Commands),
+    /// Search, preview or install community research templates
+    #[cfg(analyst_host)]
+    Mandates {
+        #[command(subcommand)]
+        action: crate::templates::Commands,
+    },
     /// Explore sample research offline without opening your profile
     Demo {
         /// Local HTTP port. Use 0 to pick a free port
@@ -269,6 +281,12 @@ pub fn run() -> Result<()> {
 
 fn shared(command: Cmd) -> Result<()> {
     match command {
+        #[cfg(analyst_host)]
+        Cmd::Insights(command) => return command.run(),
+        #[cfg(analyst_host)]
+        Cmd::Recovery(command) => return command.run(),
+        #[cfg(analyst_host)]
+        Cmd::Mandates { action } => return action.run(),
         Cmd::Demo { port } => return crate::demo::run(port),
         #[cfg(analyst_host)]
         Cmd::Doctor { json, sandbox } => return crate::doctor::run(json, sandbox),

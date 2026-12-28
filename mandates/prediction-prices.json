@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Prediction market prices without news",
+  "author": "EdgeForager contributors",
+  "license": "Apache-2.0",
+  "question": "Which Polymarket or Kalshi contracts moved enough to trigger an alert?",
+  "method": "Compare each contract with its previous YES price on the same venue. Require a relative move over 15% and at least $100 at both best asks.",
+  "invalidation": "Skip moves on stale or thin books, prices outside the allowed band and Kalshi observations without matching trade history.",
+  "example_output": "Illustrative result — A move from 40¢ to 47¢ cleared the price threshold. The NO ask had only $53, so the alert was withheld.",
+  "interval_seconds": 600,
+  "feeds": {"kind": "price_alerts", "news": false}
+}

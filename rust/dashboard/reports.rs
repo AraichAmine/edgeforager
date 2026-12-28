@@ -22,7 +22,7 @@ fn study_dir(root: &Path, id: &str) -> Option<PathBuf> {
     Some(dir)
 }
 
-fn document(dir: &Path, filename: &str) -> Option<(V, i64)> {
+pub(crate) fn document(dir: &Path, filename: &str) -> Option<(V, i64)> {
     if !dir.symlink_metadata().ok()?.is_dir() {
         return None;
     }
@@ -93,7 +93,7 @@ fn list(root: &Path) -> Result<Vec<V>> {
     Ok(rows)
 }
 
-pub(super) fn card_id(id: &str) -> bool {
+pub(crate) fn card_id(id: &str) -> bool {
     id.starts_with("card-")
         && (6..=250).contains(&id.len())
         && id
@@ -101,7 +101,7 @@ pub(super) fn card_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 
-fn ledger(root: &Path, name: &str, id: &str) -> Option<V> {
+pub(crate) fn ledger(root: &Path, name: &str, id: &str) -> Option<V> {
     use std::io::{BufRead, BufReader};
     if !root.join(name).parent()?.symlink_metadata().ok()?.is_dir() {
         return None;
@@ -142,7 +142,7 @@ fn ledger(root: &Path, name: &str, id: &str) -> Option<V> {
     }
 }
 
-pub(super) fn saved_card(root: &Path, id: &str) -> Option<(V, i64)> {
+pub(crate) fn saved_card(root: &Path, id: &str) -> Option<(V, i64)> {
     if !card_id(id) {
         return None;
     }
@@ -158,7 +158,7 @@ pub(super) fn latest_for_mandate(root: &Path, m: &str, revision: &str) -> Option
     (c["mandate_id"] == m && c["mandate_revision"] == revision).then_some(c)
 }
 
-pub(super) fn delivery(root: &Path, id: &str) -> Option<V> {
+pub(crate) fn delivery(root: &Path, id: &str) -> Option<V> {
     if !card_id(id) {
         return None;
     }

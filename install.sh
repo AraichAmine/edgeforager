@@ -215,7 +215,7 @@ if (( preview && ! bedrock )); then lightweight=1; fi
 binary=target/release/edgeforager
 needs_build=0
 if [[ ! -x "$binary" ]] ||
-   [[ -n "$(find rust src/assets Cargo.toml Cargo.lock config/replay -type f -newer "$binary" -print -quit)" ]]; then
+   [[ -n "$(find rust mandates src/assets Cargo.toml Cargo.lock config/replay -type f -newer "$binary" -print -quit)" ]]; then
   needs_build=1
 fi
 if (( ! lightweight || needs_build )); then

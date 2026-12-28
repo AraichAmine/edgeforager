@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Inflation surprises and bond prices",
+  "author": "EdgeForager contributors",
+  "license": "Apache-2.0",
+  "question": "Did short-term and long-term Treasury funds move differently after the latest US inflation release?",
+  "method": "Compare the daily changes of SHY and TLT in percentage points. Cite the BLS publication time and the observation date of the FRED CPI index. Only compare quotes from the same session after publication. Without a prior consensus forecast, leave the surprise unmeasured.",
+  "invalidation": "Set the comparison aside if timestamps do not line up. A parallel move weakens the case for a duration-specific reaction. Never infer causation from timing alone.",
+  "example_output": "Illustrative result — TLT fell 0.7 percentage points more than SHY. The release was earlier that day. A forecast was unavailable, so the inflation surprise remains unknown.",
+  "interval_seconds": 3600,
+  "feeds": {
+    "kind": "quotes",
+    "stocks": ["SHY", "TLT"],
+    "rss": ["cpi"],
+    "fred": ["CPIAUCSL"]
+  }
+}

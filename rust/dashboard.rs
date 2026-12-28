@@ -1,7 +1,8 @@
 mod comparison;
 mod filters;
+pub(crate) use filters::overview as review_overview;
 mod findings;
-mod reports;
+pub(crate) mod reports;
 use crate::{read_json, research::validation, state};
 use anyhow::{Result, ensure};
 use serde_json::Value as V;
