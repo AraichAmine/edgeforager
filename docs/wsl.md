@@ -1,10 +1,38 @@
 # Try EdgeForager on Windows with WSL 2
 
-This experimental path runs the Linux CLI inside Ubuntu. Open the dashboard in a Windows browser. There is no native Windows installer. Use a **source checkout with this change** for the private analyst. The v0.5.0 Linux release works for offline replay but lacks the Docker image selection below.
+## Install on Windows 11
 
-Tested on Windows 11 ARM64, RTX Spark N1X, WSL 2.7.8, kernel 6.18.33.1, Ubuntu 24.04.5, Docker Engine 29.10.2 inside Ubuntu and OpenShell 0.1.12. The [upstream matrix](https://docs.nvidia.com/openshell/v0.1.12/about/support-matrix) lists x86-64 WSL with Docker Desktop as experimental. Windows ARM64, Docker Desktop integration, unattended startup and resume need separate qualification.
+1. **For this preview**, download the source ZIP for this branch, extract it and double-click `Install.cmd` in the extracted folder. Keep the folder together. The source installer builds EdgeForager inside Ubuntu. For a [release](https://github.com/weijianzhg/edgeforager/releases) that includes **`edgeforager-windows.cmd`**, download and double-click that single file instead. It verifies the matching Linux executable and skips the Rust build. The older v0.5.0 release lacks this feature.
+2. Approve the Windows prompt if WSL needs enabling. If Windows requests a restart, restart and double-click the same file again. Keep the laptop awake and connected during installation. The first run downloads Ubuntu and several container images and can take several minutes.
+3. Wait for **Sandbox check passed**. The installer opens [the dashboard](http://127.0.0.1:18895/) in your Windows browser. Keep its terminal open while working. Press Ctrl+C to stop the dashboard. To return, open **EdgeForager** from the Windows Start menu.
 
-## Prepare Ubuntu
+The installer creates a separate WSL 2 distribution called `EdgeForager` with Ubuntu 24.04, systemd, Docker Engine, OpenShell and an `edgeforager` user. Docker Desktop is unnecessary. The [Docker group grants root-level access](https://docs.docker.com/engine/install/linux-postinstall/) inside Ubuntu. OpenShell runs Docker sandboxes sharing the WSL kernel. They provide a different isolation boundary from the Linux microVMs. Use a trusted single-user PC.
+
+The first profile is a model-free Polymarket and Kalshi watch. The installer does not download weights or pair Telegram. Close the dashboard before running the installer again. It recognizes its own distribution and preserves the existing profile. To inspect it, run `wsl -d EdgeForager -u edgeforager --cd ~` in PowerShell. Data lives under `~/.edgeforager`. Stop the dashboard and save your work before running `wsl --terminate EdgeForager` to stop that distribution.
+
+### Requirements and limits
+
+Use current [WSL 2](https://learn.microsoft.com/windows/wsl/install) with virtualization enabled, default NAT networking and Windows interop. The installer leaves other distributions and global networking settings alone. If WSL is too old to accept `--name` or `--manage`, run `wsl --update` and retry. Stop other WSL gateways and dashboards on ports 17670 and 18895. If the installer finds an unrelated distribution named `EdgeForager`, it stops. Use the manual instructions below in a different distribution.
+
+Tested with WSL already enabled on Windows 11 ARM64, RTX Spark N1X, WSL 2.7.8, kernel 6.18.33.1, Ubuntu 24.04.5, Docker Engine 29.10.2 inside Ubuntu and OpenShell 0.1.12. The [upstream matrix](https://docs.nvidia.com/openshell/v0.1.12/about/support-matrix) lists x86-64 WSL with Docker Desktop as experimental. First-time WSL enablement, x64 Windows, Docker Desktop integration, unattended startup and resume still need testing.
+
+## Try Inkling 2 Mini
+
+On the tested RTX Spark laptop, **Inkling 2 Mini UD-Q4_K_M** is a good first local model to try if you already have it in Windows. Two live NVDA scans with a 2,048-token output limit passed the independent verifier, including one from the new installation. An earlier run at 4,096 tokens failed the unexpected-tool check. Keep that check enabled. These runs do not establish a reliable token threshold.
+
+Start your trusted Windows `llama-server` with CUDA, alias `inkling-2-mini`, context 65,536 and low reasoning effort. Use an unauthenticated endpoint on **127.0.0.1 port 8081**. Check `(Invoke-RestMethod http://127.0.0.1:8081/v1/models).data.id` in PowerShell. Install Node.js on the Windows PATH if needed. No GPU access or OpenCL installation inside WSL is required.
+
+Close the regular dashboard, then run this in PowerShell after installation.
+
+```powershell
+wsl.exe -d EdgeForager -u edgeforager --cd ~ --exec /bin/bash .local/share/edgeforager-wsl/start.sh inkling
+```
+
+This creates a separate NVDA profile in `~/.edgeforager-inkling` and opens the dashboard. Start a scan there. A temporary relay exposes the **entire Windows model API** to processes that can reach Ubuntu loopback port 8081. Use this only on a trusted single-user system. Ctrl+C stops the dashboard and relay. The Windows model server has its own lifecycle.
+
+## Manual setup in an existing Ubuntu distribution
+
+Skip the remaining steps if you used the Windows installer.
 
 1. In PowerShell, run `wsl --install -d Ubuntu-24.04` on a new machine. Complete Ubuntu's first launch. Check `wsl -l -v` for version 2. Skip installation if you already have this distro.
 2. In Ubuntu, check `wslinfo --networking-mode` for `nat` and `systemctl --user is-system-running` for a running user manager. [Microsoft's systemd guide](https://learn.microsoft.com/windows/wsl/systemd) covers older distributions.

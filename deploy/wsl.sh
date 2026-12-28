@@ -50,4 +50,7 @@ timeout 30 openshell sandbox exec --no-login-shell "$name" -- sh -ec '
   mkdir /sandbox/workspace
   command -v openclaw >/dev/null
 '
-echo 'Sandbox check passed. Run export EDGEFORAGER_OPENSHELL_DOCKER=1 in your shell.'
+echo 'Sandbox check passed.'
+if [[ ${EDGEFORAGER_OPENSHELL_DOCKER:-} != 1 ]]; then
+  echo 'Run export EDGEFORAGER_OPENSHELL_DOCKER=1 in your shell.'
+fi

@@ -40,9 +40,9 @@
 | Linux (Ubuntu 24.04) | ARM64, including DGX Spark | Supported | [Linux gateway](docs/getting-started.md#prepare-for-analyst-scans) |
 | macOS | Apple silicon (ARM64) | Supported | [Local Mac gateway and coreutils](docs/macos.md) |
 | macOS | Intel x64 | Unsupported | No installer |
-| Windows | All processors | Unsupported | No installer |
+| Windows 11 via WSL 2 | ARM64 tested, x64 unverified | Experimental | [Windows installer](docs/wsl.md) |
 
-**Windows experiment.** [Test the Linux build on WSL 2](docs/wsl.md) with Ubuntu ARM64 and Docker Engine. This source-only path has been tried on an RTX Spark N1X. It requires a different OpenShell setup from the Linux GPU installer.
+**Windows 11.** Extract the source ZIP and double-click `Install.cmd`. It sets up WSL 2, a dedicated Ubuntu distribution, Docker Engine and OpenShell. Start with the model-free watch or [try Inkling 2 Mini on an RTX Spark](docs/wsl.md#try-inkling-2-mini). See [Windows setup and limitations](docs/wsl.md) before installing.
 
 - **Works offline** with the bundled replay data, planning tools and saved research. [34 public data sources](docs/sources.md) need network access.
 - **Live scans** need a connected OpenShell gateway. Apple silicon runs the sandboxes locally without a separate Linux computer. Model-backed research also needs a [configured model](docs/private-model.md). The starter price watch needs no model.
