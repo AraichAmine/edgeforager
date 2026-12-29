@@ -195,7 +195,11 @@ impl Job<'_> {
         Ok(match self {
             Self::Price(_, sym) => (
                 "query1.finance.yahoo.com",
-                format!("/v8/finance/chart/{}?range=5d&interval=1d", encode(sym)),
+                format!(
+                    "/v8/finance/chart/{}?range=5d&interval={}",
+                    encode(sym),
+                    if p.market_insights() { "5m" } else { "1d" }
+                ),
             ),
             Self::Events => (
                 "gamma-api.polymarket.com",
@@ -578,6 +582,40 @@ fn rss(id: &str, bytes: &[u8]) -> Result<Vec<V>> {
     }
     Ok(posts)
 }
+// Only numeric, completed observations leave the public worker. A chart
+// timestamp labels the opening of a bar. Both clocks must reach its close.
+fn history(symbol: &str, data: &V, clock: i64) -> Result<V> {
+    let chart = &data["chart"]["result"][0];
+    let meta = &chart["meta"];
+    ensure!(
+        meta["symbol"] == symbol && meta["dataGranularity"] == "5m",
+        "Unexpected Yahoo series"
+    );
+    let market_time = meta["regularMarketTime"]
+        .as_i64()
+        .context("Missing provider clock")?;
+    let quote = &chart["indicators"]["quote"][0];
+    let timestamps = chart["timestamp"]
+        .as_array()
+        .context("Missing chart timestamps")?;
+    let mut bars = std::collections::BTreeMap::new();
+    for (i, start) in timestamps.iter().enumerate() {
+        if let Some(close) = crate::sources::completed_5m(start, market_time, clock)
+            && close > clock - 86400
+            && let Some(price) = quote["close"][i].as_f64().filter(|p| *p > 0.)
+        {
+            let mut bar = json!({"t":close/300,"p":price});
+            if !symbol.ends_with("-USD")
+                && let Some(volume) = quote["volume"][i].as_u64()
+            {
+                bar["volume"] = json!(volume);
+            }
+            bars.insert(close, bar);
+        }
+    }
+    Ok(json!({"symbol":symbol,"bars":bars.into_values().collect::<Vec<_>>()}))
+}
+
 fn parse(
     job: &Job,
     p: &Plan,
@@ -592,6 +630,7 @@ fn parse(
     }
     let v: V = serde_json::from_slice(bytes)?;
     match job {
+        Job::Price(_, sym) if p.market_insights() => prices.push(history(sym, &v, now())?),
         Job::Price(ac, sym) => prices.push(price(ac, sym, &v)?),
         Job::Search(_) => {
             for hit in v["hits"]
@@ -762,6 +801,26 @@ pub fn worker(p: &Plan, id: &str, spot_only: bool) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn market_history_filters_open_old_and_mismatched_bars() -> Result<()> {
+        let mut data = json!({"chart":{"result":[{
+            "meta":{"symbol":"BTC-USD","dataGranularity":"5m","regularMarketTime":90600},
+            "timestamp":[300,90000,90300,90600,90604],
+            "indicators":{"quote":[{"close":[1,2,3,4,5],"volume":[1,2,3,4,5]}]}
+        }]}});
+        assert_eq!(
+            history("BTC-USD", &data, 90900)?["bars"],
+            json!([{"t":301,"p":2.0},{"t":302,"p":3.0}])
+        );
+        assert!(history("GC=F", &data, 90900).is_err());
+        data["chart"]["result"][0]["meta"]["symbol"] = json!("GC=F");
+        assert_eq!(
+            history("GC=F", &data, 90500)?["bars"],
+            json!([{"t":301,"p":2.0,"volume":2}])
+        );
+        Ok(())
+    }
+
     #[test]
     fn only_temporary_dns_failures_retry_once_with_time_remaining() {
         use std::{io::Error, time::Instant};

@@ -314,7 +314,10 @@ fn watch_preview_uses_enabled_public_plans_even_while_stopped() {
         serde_json::from_str::<V>(&output).unwrap()
     };
     let plans = preview(&[]);
-    assert_eq!(plans.as_array().unwrap().len(), 1);
+    assert_eq!(plans.as_array().unwrap().len(), 2);
+    assert_eq!(plans[1]["extras"], json!(["market-insights"]));
+    assert_eq!(plans[1]["stocks"].as_array().unwrap().len(), 12);
+    assert_eq!(plans[1]["commodities"].as_array().unwrap().len(), 10);
     assert_eq!(plans[0]["venues"], json!(["Polymarket", "Kalshi"]));
     assert_eq!(plans[0]["base"], false);
     assert_eq!(plans[0]["google_news_topics"].as_array().unwrap().len(), 5);

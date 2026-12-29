@@ -128,7 +128,7 @@ A single run uses deterministic screening by default. `--live-decision` requests
 
 ### Change the research rules
 
-Save the analyst's question in **Mandates → Instructions**. The watcher reloads enabled mandates and their public feeds each cycle. Market and news intervals are independent per mandate. The timer uses saved due times and can wait up to 15 seconds for an imminent slot. Only continuous watch staggers the initial turns. On a skipped RSS refresh, non-crypto scans can use cached, screened headlines from selected sources known before the cutoff. These are marked cached and do not count as fresh catalysts. Manually created mandates start paused. Each can be edited or paused separately. Restart any active watcher after changing the model or portfolio. The following example sets a minimum edge of 10 basis points and an edge-to-cost ratio of 2.
+Save the analyst's question in **Mandates → Instructions**. The watcher reloads enabled mandates and their public feeds each cycle. Market and news intervals are independent per mandate. The timer uses saved due times and can wait up to 15 seconds for an imminent slot. Continuous watch staggers distinct public plans. Mandates that use the same public plan share a collection when due together. Each keeps its own interval, comparison point and alert history. A five-minute scan leaves the hourly watch unchanged until its next turn. The shared database keeps distinct snapshots while a watch still refers to them. Subsequent successful writes clear expired and unreferenced snapshots. On a skipped RSS refresh, non-crypto scans can use cached, screened headlines from selected sources known before the cutoff. These are marked cached and do not count as fresh catalysts. Manually created mandates start paused. Each can be edited or paused separately. Restart any active watcher after changing the model or portfolio. The following example sets a minimum edge of 10 basis points and an edge-to-cost ratio of 2.
 
 ```bash
 ./edgeforager config show
@@ -161,9 +161,9 @@ Omit `--cycles 5` to keep scanning until interrupted. One watcher runs per data 
 
 ### Prediction market price alerts
 
-On a fresh profile, Linux `setup` offers an enabled Polymarket and Kalshi mandate with related news every ten minutes. **Start research** runs it. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
+On a fresh analyst profile, `setup` offers two enabled watches. Polymarket and Kalshi checks contracts with related news every ten minutes. [Market Insights](../market-alerts/README.md) collects five-minute bars for 22 symbols. **Start research** runs both. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
 
-Answer **no** or pass `--no-starter` to skip the example. Unattended setup includes it unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Mandates → Instructions**, select the watch to rename, edit, pause or delete it. Change its interval under **Scan schedule** and related news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
+Answer **no** or pass `--no-starter` to skip both starters. Unattended setup includes them unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. Under **Mandates**, you can pause or re-enable either built-in. Its name, instructions, feeds and schedule are fixed. Choose **Make a copy** to create an editable, paused mandate with the same settings. Editing instructions alone leaves fixed alert rules unchanged.
 
 To add it manually, open **Mandates → Data feeds** for a dedicated mandate. Open **Predictions → Price alerts** and confirm that this preset will replace the other feeds and event IDs when saved. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
 
@@ -198,10 +198,10 @@ Check **Alerts** for venue counts and **Activity** for coverage. The local `stat
 
 Open [Profile settings → Alerts](http://127.0.0.1:18895/#/alerts) on the host. New profiles start with local delivery only. The preview uses an illustrative quote. It never sends a message.
 
-* **Immediate** sends each qualifying trading review once per cooldown. [Prediction market price alerts](#prediction-market-price-alerts) use the separate movement and liquidity checks above. The defaults are a score of 70 or higher and 60 minutes per market.
+* **Immediate** messages start with a [public Telegram title](telegram.md#give-each-mandate-a-recognizable-title). Set custom titles in the phone preview and save with the owner code. Each qualifying trading review is sent once per cooldown. [Prediction market price alerts](#prediction-market-price-alerts) use the separate movement and liquidity checks above. The defaults are a score of 70 or higher and 60 minutes per market.
 * **Daily digest** counts distinct qualifying markets in a 24-hour period ending at 08:00 UTC. The first completed watch cycle after the cutoff checks the previous period and skips empty days. A paused scanner cannot send a digest. Only the most recent complete period is eligible. Changes to the destination or settings can exclude earlier observations.
 * **Muted** pauses automatic delivery. A manual test still sends a real message.
-* **Send a private reminder only** omits public market details and counts. Telegram still sees the time and destination. The other templates share public market facts or the digest count. Holdings, order sizes and analyst text stay out of alerts.
+* **Send a private reminder only** keeps the title and omits market details and counts. Telegram still sees the time and destination. The other templates share public market facts or the digest count. Holdings, order sizes and analyst text stay out of alerts.
 
 Run `edgeforager alerts code` in the owner's terminal to save preferences. Paste the single-use code into **Owner approval** within five minutes. The dashboard cannot set a recipient or a bot token. Keep the host account private. Anyone able to execute commands as that operating-system user can manage alerts. The loopback dashboard session alone does not authenticate an individual.
 

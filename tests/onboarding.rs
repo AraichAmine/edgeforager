@@ -71,7 +71,22 @@ fn installed_setup_creates_a_model_free_watch_and_keeps_cancelled_edits_private(
     assert_eq!(p["mandate_enabled"], false);
     assert_eq!(p["notifications"]["mode"], "local");
     let mandates = read(profile.join("mandates.json"))?;
+    assert!(stderr.contains("Market Insights") && stderr.contains("Yahoo Finance"));
+    assert_eq!(mandates.as_array().unwrap().len(), 2);
     assert_eq!(mandates[0]["enabled"], true);
+    let template: Value = serde_json::from_str(include_str!("../mandates/market-insights.json"))?;
+    let second = &mandates[1];
+    assert_ne!(second["id"], mandates[0]["id"]);
+    assert_eq!(second["name"], template["name"]);
+    assert_eq!(second["enabled"], true);
+    assert_eq!(
+        second["settings"]["extras"],
+        serde_json::json!(["market-insights"])
+    );
+    assert_eq!(second["settings"]["interval"], 300);
+    for k in ["stocks", "commodities"] {
+        assert_eq!(second["settings"][k], template["feeds"][k]);
+    }
     assert!(!profile.join("live.json").exists());
     let out = setup(home, "stocks\nAMD\n60\nPRIVATE TEST\ns\nn\n")?;
     assert!(!out.status.success());

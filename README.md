@@ -11,17 +11,19 @@
 
 [Try the offline demo](#try-the-offline-demo) · [Install](#install-and-get-started) · [Contribute](#contribute) · [Docs](docs/getting-started.md) · [Reports](docs/reports/README.md) · [Website](https://tunedtensor.com/edgeforager)
 
-[![EdgeForager’s offline demo showing a simulated prediction market move and the checks behind an alert](docs/screenshots/offline-demo.png)](#try-the-offline-demo)
+[![Simulated market readings flow into verified EdgeForager alerts for 22 instruments](docs/screenshots/offline-demo.png)](#try-the-offline-demo)
 
 ## Try the offline demo
 
-Explore four examples without setting up a research profile.
+Watch 22 simulated markets. Follow the lines from each price move, volume spike or changing correlation to the alert it triggered.
 
 ```bash
 edgeforager demo
 ```
 
-Open [the demo](http://127.0.0.1:18896/) and see why a move from **40¢ to 47¢** can trigger an alert while **40¢ to 46¢** stays quiet. The demo runs offline without a model or gateway and sends no alerts. Press Ctrl+C to stop.
+Open [the dashboard](http://127.0.0.1:18896/). After eight seconds, gold and silver jump together. Choose **Why & evidence** to see the underlying readings, the three overlapping price windows and a recorded AI explanation. The replay works without a profile, model, gateway or internet connection. Press Ctrl+C to stop.
+
+Every launch starts on **Simulated**. With Market Insights enabled, select **Live** to view your own scans. Choose **Start research** under **Findings** in `edgeforager dashboard` to begin collecting real quotes. [How the two modes work](market-alerts/README.md)
 
 **Trying this checkout?** Run `cargo run --locked -- demo` on Linux or Apple silicon with [Rust installed](docs/rust-install.md#ubuntu-build-tools). The first build can download dependencies.
 
@@ -39,7 +41,7 @@ export PATH="$HOME/.local/share/edgeforager:$PATH"
 edgeforager setup
 ```
 
-- **Watch Polymarket and Kalshi.** On a fresh profile, press Enter twice to save a ten-minute watch with local notifications. It needs no model. Each live scan can make hundreds of public requests, including Google News searches.
+- **Use both starter watches.** Press Enter twice on a fresh profile. Market Insights checks 22 Yahoo Finance symbols every five minutes. Polymarket and Kalshi checks prediction markets every ten minutes and includes Google News. Scans can make hundreds of public requests. Both watches work without a model. Under **Mandates**, pause or enable either built-in. Choose **Make a copy** to customize one.
 - **Investigate a question.** Answer `n` at the watch prompt. Pick your markets and [choose a model](docs/desktop.md#run-setup). Try asking “Did CoreWeave fall further than QQQ today?”
 
 Live scans need a working OpenShell gateway on [Linux](docs/getting-started.md#prepare-for-analyst-scans) or [Mac](docs/macos.md#prepare-for-local-scans). On Apple silicon, install `coreutils` with Homebrew. [Check that the gateway can start a sandbox](docs/getting-started.md#check-your-setup) before your first scan.
@@ -92,13 +94,6 @@ See [what changed](CHANGELOG.md), [what’s next](ROADMAP.md) and [how decisions
 ## Watch Polymarket and Kalshi
 
 The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. Review price moves, liquidity and related headlines in [Alerts](docs/operations.md#prediction-market-price-alerts). You can also receive [Telegram notifications](docs/telegram.md).
-
-<details>
-<summary>Watch a 36-second demo with simulated prices</summary>
-
-https://github.com/user-attachments/assets/6c54886a-1bb8-4ebe-921a-019a301535dc
-
-</details>
 
 ## What would trigger an alert?
 
@@ -160,7 +155,7 @@ Four minutes later, the analyst sent the [Telegram alert](docs/telegram.md) belo
 
 | Command | What it does |
 |---|---|
-| `edgeforager demo` | Explore examples offline in a separate local dashboard |
+| `edgeforager demo` | Explore the interactive market dashboard offline |
 | `edgeforager doctor` | Check the installation and see suggested fixes |
 | `edgeforager status --json` | Inspect watch activity and saved checks |
 | `edgeforager why --last-scan` | [Explain the latest watch check](docs/history.md) |

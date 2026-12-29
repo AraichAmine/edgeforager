@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Market Insights · Five-minute cross-market watch",
+  "author": "EdgeForager",
+  "license": "Apache-2.0",
+  "question": "Which unusual moves across crypto, metals, energy and grain futures, and US technology, pharmaceutical, energy and financial stocks warrant attention now?",
+  "method": "Use the last 24 hours of completed five-minute bars during trading sessions. Look for a price move of at least 1% in either direction over 5, 15 or 60 minutes, volume at least 3 times or bid-ask spread at least 2.5 times the mean of the previous 12 consecutive bars. Compare Pearson correlations of matched five-minute returns in two consecutive hours (12 returns each). Require an absolute change of at least 0.65. A strong correlation has absolute value at least 0.85. Flag a new strong correlation, loss of a strong correlation, or reversal between opposite strong correlations. Apply market-alerts-v1. Require 1.5% for a price move without a paired move or volume or spread confirmation at that close. Recompute every number from the bars, rank by relative size and corroboration, and group overlapping moves. Use local AI only to explain why each alert deserves attention. Cite symbols, UTC times and source values. Separate historical findings from fresh signals.",
+  "invalidation": "Withhold a finding if its required readings are missing, inconsistent, stale, separated by a trading break or based on an incomplete bar. Ignore volume with a sparse or zero baseline. Never infer a spread from a price range, infer causality from correlation or suggest trades.",
+  "example_output": "Illustrative only — BTC-USD and ETH-USD rose 1.4% and 1.2% over the same five minutes. Both changes merit review. The cause is unknown.",
+  "interval_seconds": 300,
+  "feeds": {
+    "kind": "quotes",
+    "market_insights": true,
+    "stocks": ["NVDA", "AAPL", "MSFT", "LLY", "JNJ", "PFE", "XOM", "CVX", "COP", "JPM", "BAC", "GS"],
+    "commodities": ["BTC-USD", "ETH-USD", "SOL-USD", "GC=F", "SI=F", "CL=F", "NG=F", "ZW=F", "ZC=F", "ZS=F"]
+  }
+}

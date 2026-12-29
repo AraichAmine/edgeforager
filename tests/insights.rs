@@ -87,7 +87,7 @@ fn status_only_uses_current_revision_and_existing_locks() -> Result<()> {
     lock.lock()?;
     let status = run(home, &["status"])?;
     assert_eq!(status["research"]["watching"], true);
-    assert_eq!(status["enabled"], 1);
+    assert_eq!(status["enabled"], 2);
     assert_eq!(
         status["mandates"][1]["latest"]["feed_errors"], 1,
         "{status}"

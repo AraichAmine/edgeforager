@@ -280,6 +280,13 @@ pub fn suggest(q: &str, s: &Settings, hints: &V) -> Result<V> {
     ensure!(q.len() <= 4096, "Question exceeds 4096 bytes");
     // This preset has a fixed public request plan. Private instructions must
     // never add a news provider, replace the catalogue or alter its filters.
+    if s.market_insights() {
+        s.plan("", true)?;
+        let needs = Needs { extras: s.extras.clone(),
+            checks: vec!["Market Insights uses fixed alert rules for the selected symbols. Open the dashboard to inspect the readings.".into()],
+            ..Default::default() };
+        return Ok(json!({"needs":needs,"changed":false,"settings":s,"semantic":false}));
+    }
     if s.extras.iter().any(|e| e == "event-moves") {
         s.validate()?;
         let needs = Needs {

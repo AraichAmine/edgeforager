@@ -18,6 +18,7 @@ Preview validates the template and shows the instructions, schedule, public requ
 | [inflation-surprises](../mandates/inflation-surprises.json) | How did Treasury funds react after an inflation release? | SHY, TLT, BLS CPI releases and the FRED CPI index |
 | [semiconductors](../mandates/semiconductors.json) | Is a stock move shared across chipmakers? | NVDA, AMD and QQQ |
 | [gold-silver](../mandates/gold-silver.json) | Which metal moved further? | Gold and silver futures |
+| [market-insights](../mandates/market-insights.json) | Which 5, 15 or 60-minute moves and hourly correlation changes stand out? | 22 crypto, futures and US equity symbols. Run the [reproducible quote scanner](../market-alerts/README.md) at the mandate interval. The dashboard uses completed five-minute bars and rule summaries. |
 | [base-price-gap](../mandates/base-price-gap.json) | Does a quoted price gap cover costs? | WETH and USDC quotes on Base |
 | [prediction-prices](../mandates/prediction-prices.json) | Which contracts passed the alert rules? | Polymarket and Kalshi prices and depth, without news |
 
@@ -34,7 +35,9 @@ edgeforager dashboard
 
 The question, method and invalidation text become private instructions. Author, licence and example output stay in the template. The example output never goes to the analyst. Your existing model, history retention, working hours and notification settings still apply. Installing a duplicate name fails without replacing the existing research. Edit, pause or remove a copy in the dashboard. Changing its source file has no effect on an installed copy.
 
-Live scans use OpenShell. Quote and Base research also need a [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
+Fresh setup offers Market Insights and Polymarket and Kalshi together. To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Findings**. Open **Market Insights** and select **Live**.
+
+Live scans use OpenShell. The starter watches run without a model. Other quote and Base research also need a [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
 
 ## Make a local template
 
@@ -75,7 +78,9 @@ Use a directory dedicated to templates. Search validates every top-level `.json`
 | `price_alerts` | Set `news` to `true` or `false`. The [fixed scanner](operations.md#prediction-market-price-alerts) can make hundreds of requests per scan. Optional news uses fixed Google News topics. The rules run without a model and the written instructions cannot change thresholds. |
 | `base` | Supply only the kind. The collector asks the Base RPC service for two standard quote sizes and can [sample again after a gap](operations.md#collection-during-analysis). |
 
-For `quotes`, optionally supply `rss` as an array of [built-in feed IDs](../rust/plan.rs) such as `cpi` or `fed`. Use `fred` for up to 34 distinct series IDs such as `CPIAUCSL` or `DGS10`. Each ID accepts 1–32 uppercase ASCII letters, digits or underscores. Each series becomes a public FRED signal request. The scanner checks provider permissions when saving and enabling the mandate.
+For fixed dashboard alerts, use `"market_insights": true` in the `quotes` feed with supported stock and commodity symbols only. Omit other feeds and benchmarks. The schedule sets the polling interval. The source bars always cover five minutes.
+
+For other `quotes` templates, optionally supply `rss` as an array of [built-in feed IDs](../rust/plan.rs) such as `cpi` or `fed`. Use `fred` for up to 34 distinct series IDs such as `CPIAUCSL` or `DGS10`. Each ID accepts 1–32 uppercase ASCII letters, digits or underscores. Each series becomes a public FRED signal request. The scanner checks provider permissions when saving and enabling the mandate.
 
 ## Contribute an example
 

@@ -10,6 +10,8 @@ pub const PRIMARY: &str = "default";
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mandate {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub built_in: bool,
     pub id: String,
     pub name: String,
     pub enabled: bool,
@@ -20,9 +22,23 @@ impl Mandate {
     pub fn revision(&self) -> String {
         digest(json!(self).to_string())
     }
+    // A private question or name is never an outbound message title. The
+    // fallback stays stable across edits, pauses, reordering and restarts.
+    pub(crate) fn alert_label(&self) -> String {
+        if self.built_in && self.settings.market_insights() {
+            "Market Insights".into()
+        } else if self.built_in && self.settings.extras.iter().any(|x| x == "event-moves") {
+            "Polymarket & Kalshi".into()
+        } else if self.id == PRIMARY {
+            "Main research".into()
+        } else {
+            format!("Watch {}", digest(&self.id)[..8].to_ascii_uppercase())
+        }
+    }
     pub fn view(&self) -> V {
         let mut v = json!(self);
         v["revision"] = json!(self.revision());
+        v["alert_label"] = json!(self.alert_label());
         v
     }
     pub fn for_analysis(&self, base: &V) -> V {
@@ -51,12 +67,13 @@ fn lock() -> Result<File> {
     file.lock()?;
     Ok(file)
 }
-/// Keep the non-removable CLI profile separate so the example can be deleted.
+/// Setup owns the two built-ins. User-created copies have independent settings.
 pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
     use crate::starter;
     let _guard = lock()?;
     ensure!(starter::fresh(&home())?, "Setup changed. Run setup again.");
     let example = Mandate {
+        built_in: true,
         id: uuid::Uuid::new_v4().simple().to_string(),
         name: starter::NAME.into(),
         enabled: true,
@@ -64,10 +81,11 @@ pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
         settings: starter::settings(main.retention_days),
     };
     example.settings.plan("", true)?;
+    let insights = crate::templates::market_starter(main.retention_days)?;
     profile["mandate_enabled"] = json!(false);
     main.save()?;
     save_json(home().join("profile.json"), &profile)?;
-    save_json(home().join("mandates.json"), &json!([example]))
+    save_json(home().join("mandates.json"), &json!([example, insights]))
 }
 
 pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
@@ -84,6 +102,7 @@ pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
     extra.insert(
         0,
         Mandate {
+            built_in: false,
             id: PRIMARY.into(),
             name: p["mandate_name"].as_str().unwrap_or("Main research").into(),
             enabled: p["mandate_enabled"].as_bool().unwrap_or(true),
@@ -106,7 +125,9 @@ pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
     active.peek().is_some()
         && active.all(|m| {
-            m.settings.markets.is_empty() || m.settings.extras.iter().any(|e| e == "event-moves")
+            m.settings.markets.is_empty()
+                || m.settings.extras.iter().any(|e| e == "event-moves")
+                || m.settings.market_insights()
         })
 }
 
@@ -157,6 +178,7 @@ fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
             "The source changed. Reload and try again."
         );
         let mut m = source.clone();
+        m.built_in = false;
         m.id = uuid::Uuid::new_v4().simple().to_string();
         m.enabled = false;
         list.push(m);
@@ -169,6 +191,10 @@ fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
         ensure!(
             list[i].revision() == data["revision"],
             "This mandate changed. Reload before editing."
+        );
+        ensure!(
+            !list[i].built_in || action == "enable",
+            "Built-in mandates can only be paused or enabled. Make a copy to customize one."
         );
         i
     };
@@ -290,6 +316,7 @@ mod tests {
         let mut settings = crate::starter::settings(0);
         settings.extras = extras.iter().map(|s| (*s).to_owned()).collect();
         Mandate {
+            built_in: false,
             id: id.into(),
             name: format!("Mandate {id}"),
             enabled,
