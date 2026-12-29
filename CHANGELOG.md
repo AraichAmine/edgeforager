@@ -4,6 +4,9 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+### Changed
+
+- The Agent map shows the active reviewer's position and team size, such as “Verification agent 2 of 3”, even in Working only.
 - Update the analyst, verifier, WSL image and full EC2 setup to OpenClaw 2026.12.22. On WSL, rerun [the image setup](docs/wsl.md#verify-the-sandbox-and-run) before scanning.
 
 ## 0.6.0 · Draft
