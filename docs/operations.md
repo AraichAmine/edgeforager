@@ -309,7 +309,7 @@ These public history requests send the selected ticker, period and interval to Y
 
 By default `get_history` returns the existing price history. With `include_volume` enabled, prices and volumes share UTC opening timestamps and `market_time` gives the provider timestamp in Unix seconds. A missing volume has no entry. A reported zero remains zero. Five-minute bars must be aligned and complete according to both clocks. Prices can be delayed. Check for gaps before computing returns or volume baselines. A scheduled history action with volume keeps the latest 25 price timestamps and their available volumes, marking longer histories as truncated.
 
-The warehouse accepts `--range 1d`, `5d` or `1mo` with `--interval 5m`. It records the bar close as `event_ts` and import time as `seen_ts`. A five-minute count appears as `bar_volume` with `interval` set to `5m`. The `volume_24h` field stays empty. Imports preserve existing observations at the same instrument and timestamp. Backfill is a manual operation. A quote-only watch still requests the original public feeds.
+The warehouse accepts `--range 1d`, `5d` or `1mo` with `--interval 5m`. It records the bar close as `event_ts` and import time as `seen_ts`. A five-minute count appears as `bar_volume` with `interval` set to `5m`. The `volume_24h` field stays empty. A five-minute bar can coexist with a quote or longer bar at the same timestamp. Importing the same five-minute bar again skips it, even across different date ranges. Backfill is a manual operation. A quote-only watch still requests the original public feeds.
 
 ## Integration tests
 

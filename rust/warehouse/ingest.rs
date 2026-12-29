@@ -817,7 +817,8 @@ pub(crate) fn import_documents_jsonl_file(db: &mut Connection, path: &Path) -> R
 
 /// Backfill historical OHLCV bars from Yahoo Finance's public chart endpoint.
 /// Bars are tagged with `backfill: true` in `extra_json` and deduplicated by
-/// `(instrument_id, event_ts)` so re-running backfill is idempotent.
+/// instrument and timestamp. Keep completed five-minute bars separate from
+/// quotes and coarser history, even when their timestamps coincide.
 pub(crate) fn backfill_yahoo(
     db: &mut Connection,
     symbols: &[String],
@@ -973,8 +974,9 @@ fn store_chart(
         };
         let exists: Option<i64> = tx
             .query_row(
-                "SELECT id FROM observations WHERE instrument_id=?1 AND event_ts=?2 LIMIT 1",
-                params![instrument_id, ts],
+                "SELECT id FROM observations WHERE instrument_id=?1 AND event_ts=?2
+                 AND (snapshot_id GLOB 'yahoo-backfill-*-5m') = ?3 LIMIT 1",
+                params![instrument_id, ts, five],
                 |r| r.get(0),
             )
             .optional()?;
@@ -1040,6 +1042,43 @@ fn five_minute_bars_are_complete_idempotent_and_visible_only_after_import() -> R
     assert!(
         bars.iter()
             .all(|b| b["volume_24h"].is_null() && b["interval"] == "5m")
+    );
+    Ok(())
+}
+
+#[test]
+fn five_minute_volume_survives_an_hourly_observation_at_the_same_time() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(super::SCHEMA_SQL)?;
+    let hourly =
+        json!({"timestamp":[3600],"indicators":{"quote":[{"close":[101],"volume":[900]}]}});
+    let five = json!({
+        "meta":{"symbol":"GC=F","regularMarketTime":3600,"dataGranularity":"5m"},
+        "timestamp":[3300],"indicators":{"quote":[{"close":[100],"volume":[12]}]}
+    });
+    let (id, _) = store_chart(&mut db, "GC=F", "1h", "yahoo-backfill-5d-1h", &hourly, 7200)?;
+    let save = |db: &mut Connection, range: &str| {
+        store_chart(
+            db,
+            "GC=F",
+            "5m",
+            &format!("yahoo-backfill-{range}-5m"),
+            &five,
+            7300,
+        )
+    };
+    assert_eq!(save(&mut db, "1d")?.1, 1);
+    assert_eq!(save(&mut db, "5d")?.1, 0);
+    let result = super::query::series(&db, &id, 0, 7300, 10)?;
+    let rows = result["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .any(|r| r["mid"] == 100. && r["bar_volume"] == 12)
+    );
+    assert!(
+        rows.iter()
+            .any(|r| r["mid"] == 101. && r["bar_volume"].is_null())
     );
     Ok(())
 }

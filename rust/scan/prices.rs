@@ -37,7 +37,7 @@ fn session(symbol: &str, us_equity: bool, clock: i64) -> Session {
             && first <= date
         {
             let minute = t.num_seconds_from_midnight() as i32 / 60 - offset;
-            for window in times.chunks_exact(2) {
+            for window in times.as_chunks::<2>().0 {
                 if (window[0]..window[1]).contains(&minute) {
                     return Session::Open(
                         clock - (clock % 60) - i64::from(minute - window[0]) * 60,
