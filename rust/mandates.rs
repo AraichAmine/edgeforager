@@ -81,7 +81,8 @@ pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
         settings: starter::settings(main.retention_days),
     };
     example.settings.plan("", true)?;
-    let insights = crate::templates::market_starter(main.retention_days)?;
+    let mut insights = crate::templates::market_starter(main.retention_days)?;
+    insights.enabled = profile["active_chat_model"].is_string();
     profile["mandate_enabled"] = json!(false);
     main.save()?;
     save_json(home().join("profile.json"), &profile)?;
@@ -96,6 +97,10 @@ pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
         vec![]
     };
     for m in &mut extra {
+        // Bundled mandates follow the installed version. Leave user copies alone.
+        if m.built_in && m.settings.market_insights() {
+            m.question = crate::templates::market_instructions()?;
+        }
         m.shared_retention(&main);
         m.settings.validate()?;
     }
@@ -123,16 +128,18 @@ pub fn load() -> Result<Vec<Mandate>> {
 }
 pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
-    active.peek().is_some()
-        && active.all(|m| {
-            m.settings.markets.is_empty()
-                || m.settings.extras.iter().any(|e| e == "event-moves")
-                || m.settings.market_insights()
-        })
+    active.peek().is_some() && active.all(|m| m.settings.model_free())
 }
 
-pub fn prices_only() -> Result<bool> {
-    Ok(is_prices_only(&load()?))
+// Market Insights needs a model for each review, but can record a missing
+// model per mandate without preventing independent price checks from running.
+pub fn requires_model_at_start() -> Result<bool> {
+    let roster = load()?;
+    let independent = roster.iter().any(|m| m.enabled && m.settings.model_free());
+    Ok(!independent
+        || roster
+            .iter()
+            .any(|m| m.enabled && !m.settings.model_free() && !m.settings.market_insights()))
 }
 
 /// Recheck before starting an enqueued analysis and again before delivery.
@@ -360,6 +367,8 @@ mod tests {
         assert!(!is_prices_only(&[]));
         assert!(!is_prices_only(std::slice::from_ref(&paused_moves)));
         assert!(is_prices_only(&[paused_other, moves.clone()]));
+        let insights = crate::templates::market_starter(1).unwrap();
+        assert!(!is_prices_only(&[insights, moves.clone()]));
         assert!(!is_prices_only(&[active_other, moves]));
     }
 

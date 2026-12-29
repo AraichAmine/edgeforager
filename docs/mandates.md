@@ -35,9 +35,33 @@ edgeforager dashboard
 
 The question, method and invalidation text become private instructions. Author, licence and example output stay in the template. The example output never goes to the analyst. Your existing model, history retention, working hours and notification settings still apply. Installing a duplicate name fails without replacing the existing research. Edit, pause or remove a copy in the dashboard. Changing its source file has no effect on an installed copy.
 
-Fresh setup offers Market Insights and Polymarket and Kalshi together. To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Findings**. Open **Market Insights** and select **Live**.
+Fresh setup offers Polymarket and Kalshi (model-free) alongside Market Insights (which uses your configured chat model; if you skip model selection during setup, Market Insights is installed paused until you add a model). To add Market Insights to an older profile, run `edgeforager mandates install market-insights`, enable the copy, then choose **Start research** under **Findings**. Open **Market Insights** and select **Live**.
 
-Live scans use OpenShell. The starter watches run without a model. Other quote and Base research also need a [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
+Live scans use OpenShell. Polymarket and Kalshi price alerts run without a model. Market Insights, quote and Base research use your configured [model](private-model.md). A hosted model can receive your private instructions and evidence and incur charges. Providers can see public inputs, your IP address and request timing. If FRED is disabled, installation of the inflation example stops. Provider access governs connector actions such as FRED. The built-in Yahoo quote feed operates separately and stays available if you disable the Yahoo connector. Review [provider access](sources.md#choose-data-providers) or select another template.
+
+## Mandate-guided Market Insights review
+
+Write what warrants an interruption, what to keep watching and what would make the finding routine. Choose the feeds and scan interval as usual. For example, “Tell me when activity in bank shares stands out against the same time on prior days, with consistent moves across related shares. Keep isolated volume spikes on watch.” Make a copy to change a built-in mandate. Built-in Market Insights instructions follow the installed version.
+
+Market Insights uses your profile's configured chat model (`active_chat_model`) through the same local or hosted model workflow as other research mandates. No separate model environment variable is needed for `edgeforager watch`. For managed local models, each review requests a direct JSON answer and uses the model’s configured output limit (2,048 tokens for the bundled local presets). Other research tasks keep their usual reasoning settings. An incomplete response never triggers an alert.
+
+- **Market Insights** reviews fresh completed bars across the watch, including readings below the rule thresholds. Select **Live** and switch between **AI alerts**, **Watch** and **Rules**.
+- **Prediction prices (Polymarket and Kalshi)** remain model-free and run on fixed price and depth checks.
+
+The model ranks findings by citing fields from the scan. Code checks references and supplies the values. This is a judgment call and the reviewer can be wrong. Watch items stay quiet. Invalid citations are discarded. If no model is configured or the model is unavailable, notifications are withheld and a status is surfaced in the run history.
+
+**Findings → For review** shows the last 24 hours of Polymarket and Kalshi price movements and Market Insights AI alerts alongside saved research reviews. Each price move has its own entry, even when Telegram groups several in one message. The mandate filter applies to all three. **Ranked findings** scores research decisions only.
+
+### Compare a frozen day with the rules
+
+From a source checkout with Node 24 or later and `edgeforager` on your path, save a five-minute snapshot. Use the same file for each comparison. Replace `my-local-model` with the model ID served by your local endpoint.
+
+```sh
+node market-alerts/run.mjs --mandate market-insights --review-history --out day.json
+node market-alerts/compare.mjs --replay day.json --model my-local-model
+```
+
+The comparison defaults to `http://127.0.0.1:18291/v1/chat/completions`. Pass `--url` for another loopback endpoint or `--mandate` for a custom quotes template. The replay compares completed bars. Live delivery also depends on arrival time and notification settings. Model selections can vary between runs.
 
 ## Make a local template
 
@@ -78,7 +102,7 @@ Use a directory dedicated to templates. Search validates every top-level `.json`
 | `price_alerts` | Set `news` to `true` or `false`. The [fixed scanner](operations.md#prediction-market-price-alerts) can make hundreds of requests per scan. Optional news uses fixed Google News topics. The rules run without a model and the written instructions cannot change thresholds. |
 | `base` | Supply only the kind. The collector asks the Base RPC service for two standard quote sizes and can [sample again after a gap](operations.md#collection-during-analysis). |
 
-For fixed dashboard alerts, use `"market_insights": true` in the `quotes` feed with supported stock and commodity symbols only. Omit other feeds and benchmarks. The schedule sets the polling interval. The source bars always cover five minutes.
+For dashboard alerts, use `"market_insights": true` in the `quotes` feed with supported stock and commodity symbols only. Omit other feeds and benchmarks. The schedule sets the polling interval. The source bars always cover five minutes.
 
 For other `quotes` templates, optionally supply `rss` as an array of [built-in feed IDs](../rust/plan.rs) such as `cpi` or `fed`. Use `fred` for up to 34 distinct series IDs such as `CPIAUCSL` or `DGS10`. Each ID accepts 1–32 uppercase ASCII letters, digits or underscores. Each series becomes a public FRED signal request. The scanner checks provider permissions when saving and enabling the mandate.
 

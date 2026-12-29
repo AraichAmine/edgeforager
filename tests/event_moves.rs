@@ -228,6 +228,26 @@ fn movement_watch_uses_private_route_and_distinct_transitions() -> Result<()> {
             && !text.contains("47¢ → 60¢")
             && text.contains("YES 40¢ ($100.00) · NO 61¢ ($122.00)")
     );
+    let dashboard = common::DashboardHarness::spawn(
+        &tmp.path().join(".edgeforager"),
+        std::path::Path::new(""),
+    )?;
+    let summary = dashboard.get_json("/api/summary")?;
+    assert_eq!(summary["filters"]["reviews"], 3);
+    let reviews = dashboard.get_json("/api/findings?reviews=true&mandate=default")?;
+    assert_eq!(reviews["count"], 3);
+    let html = reviews["html"].as_str().unwrap();
+    assert!(html.contains("40¢ → 47¢") && html.contains("Cause unverified"));
+    assert!(!html.contains("PRIVATE") && !html.contains("1234567"));
+    for query in [
+        "reviews=true&mandate=other",
+        "reviews=false&mandate=default",
+    ] {
+        assert_eq!(
+            dashboard.get_json(&format!("/api/findings?{query}"))?["count"],
+            0
+        );
+    }
     Ok(())
 }
 
@@ -359,7 +379,7 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
 }
 
 #[test]
-fn fresh_setup_runs_both_starters_without_a_model() -> Result<()> {
+fn fresh_setup_runs_event_moves_without_a_model_and_pauses_market_insights() -> Result<()> {
     let (tmp, run) = watcher("instant")?;
     let home = tmp.path().join(".edgeforager");
     for file in ["profile.json", "collection.json"] {
@@ -374,32 +394,25 @@ fn fresh_setup_runs_both_starters_without_a_model() -> Result<()> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    setup.stdin.take().unwrap().write_all(b"\n\n")?;
+    setup.stdin.take().unwrap().write_all(b"\ns\n\n")?;
     let setup = setup.wait_with_output()?;
     assert!(setup.status.success(), "{setup:?}");
     let profile: Value = serde_json::from_slice(&fs::read(home.join("profile.json"))?)?;
     assert_eq!(profile["active_chat_model"], Value::Null);
+    let mandates: Vec<Value> = serde_json::from_slice(&fs::read(home.join("mandates.json"))?)?;
+    assert_eq!(mandates[0]["enabled"], true);
+    assert_eq!(mandates[1]["enabled"], false);
     assert_eq!(run(200, 400000, 400000)?["event_moves"]["triggered"], 0);
     let second = run(100, 470000, 470000)?;
     assert_eq!(second["event_moves"]["triggered"], 2);
     assert_eq!(second["event_moves"]["delivery"], json!(["local"]));
     assert!(!tmp.path().join("outbox").exists());
     let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-    assert_eq!(log.lines().count(), 4);
-    let rows: Vec<Value> = log
-        .lines()
-        .map(serde_json::from_str)
-        .collect::<Result<_, _>>()?;
-    assert_eq!(
-        rows.iter()
-            .filter(|row| row["market_insights"]["received"] == 1)
-            .count(),
-        2
-    );
+    assert_eq!(log.lines().count(), 2);
     let db = rusqlite::Connection::open(home.join("state/watch-snapshots.sqlite3"))?;
     assert_eq!(
         db.query_row("SELECT count(*) FROM snapshots", [], |r| r.get::<_, i64>(0))?,
-        2
+        1
     );
     // Repeated watches must also work on hosts without local model weights.
     let t = chrono::Utc::now().timestamp();
@@ -462,7 +475,7 @@ fn identical_prices_share_storage_until_a_slower_watch_advances() -> Result<()> 
         Command::new(env!("CARGO_BIN_EXE_edgeforager"))
             .env_clear()
             .env("HOME", tmp.path())
-            .args(["setup", "--non-interactive"])
+            .args(["setup", "--non-interactive", "--model", "inkling-2-mini"])
             .output()?
             .status
             .success()

@@ -229,7 +229,7 @@ impl Template {
                 }
                 notes.push(format!("Yahoo Finance quotes for {}", symbols.join(", ")));
                 if *market_insights {
-                    notes.push("Market Insights collects five-minute bars. The local dashboard applies fixed rules without a model.".into());
+                    notes.push("Market Insights collects five-minute bars and uses your configured chat model to prioritize and review findings against the instructions.".into());
                     return notes;
                 }
                 for (key, url) in RSS {
@@ -284,6 +284,10 @@ impl Template {
         }
         Ok(())
     }
+}
+
+pub(crate) fn market_instructions() -> Result<String> {
+    Ok(read_template("market-insights")?.instructions())
 }
 
 pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {

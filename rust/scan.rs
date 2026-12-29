@@ -445,7 +445,10 @@ pub fn watch(a: Watch) -> Result<()> {
             &a.strategy,
         )?;
     }
-    if !a.asset_class.is_empty() || a.bedrock_region.is_some() || !crate::mandates::prices_only()? {
+    if !a.asset_class.is_empty()
+        || a.bedrock_region.is_some()
+        || crate::mandates::requires_model_at_start()?
+    {
         analyst::validate_route(model(&p)?, a.bedrock_region.as_deref())?;
     }
     // Keep the watcher lock and CLI options overnight. Start with a fresh
@@ -584,6 +587,12 @@ fn failure(count: u64, err: &anyhow::Error, captured: bool) -> V {
 }
 
 fn attempt_status(row: &V, captured: bool) -> &'static str {
+    if row["attention"]["unavailable"] == true {
+        return match row["status"].as_str() {
+            Some("Model required") => "Model required",
+            _ => "Review unavailable",
+        };
+    }
     match row["status"].as_str() {
         Some("Alert delivery incomplete") => return "Alert delivery incomplete",
         Some("Deferred") => return "Deferred",
@@ -687,6 +696,7 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
         "resources",
         "event_moves",
         "market_insights",
+        "attention",
     ] {
         if !row[k].is_null() {
             item[k] = row[k].clone();
@@ -778,17 +788,26 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                             .as_ref()
                             .context("Run Market Insights with the saved mandate schedule")?;
                         let snapshot = &bundle["snapshot"];
-                        return shared
+                        let notify = watch && decisions::production(&a.strategy);
+                        let analyst = if notify && let Ok(id) = model(scoped) {
+                            if manager.is_none() {
+                                manager = Analyst::new(id, a.bedrock_region.as_deref()).ok();
+                            }
+                            manager.as_ref().ok_or("Review unavailable")
+                        } else {
+                            Err("Model required")
+                        };
+                        let report = shared
                             .get_or_init(|| {
-                                crate::market_insights::Shared::save(
-                                    &due,
-                                    snapshot,
-                                    watch && decisions::production(&a.strategy),
-                                )
+                                crate::market_insights::Shared::save(&due, snapshot, notify)
                             })
                             .as_ref()
                             .map_err(|e| anyhow::anyhow!("{e:#}"))?
-                            .report(m, snapshot);
+                            .report(m, snapshot, analyst)?;
+                        if report["attention"]["unavailable"] == true {
+                            manager = None;
+                        }
+                        return Ok(report);
                     }
                     if plan.providers_only() {
                         let mut summary = json!({"provider_snapshot":bundle["snapshot_id"],"feed_errors":bundle["feed_errors"]});
