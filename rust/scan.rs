@@ -679,6 +679,7 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
     }
     for k in [
         "deferred",
+        "closed",
         "stale",
         "missing",
         "oldest_quote",
@@ -825,6 +826,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         println!("{summary}");
                         return Ok(json!({"event_moves":summary}));
                     }
+                    let mut closed = vec![];
                     if watch {
                         if let Some(gap) = prices::gap(plan, &bundle, now()) {
                             decisions::settle(&bundle, &a.strategy)?;
@@ -846,9 +848,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         if crate::stopping() || crate::control::paused()? {
                             return Ok(json!({"paused":true}));
                         }
-                        if let Some(gap) = prices::gap(plan, &bundle, now()) {
-                            return Ok(gap);
-                        }
+                        closed = match prices::check(plan, &bundle, now()) {
+                            Err(gap) => return Ok(gap),
+                            Ok(closed) => closed,
+                        };
+                        prices::restrict(&mut bundle, &closed);
                     }
                     if let Some(m) = mandate
                         && plan.rss.is_empty()
@@ -868,7 +872,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         None => manager
                             .insert(Analyst::new(model(scoped)?, a.bedrock_region.as_deref())?),
                     };
-                    cycle(
+                    let mut row = cycle(
                         &mut scan,
                         plan,
                         &a.strategy,
@@ -876,7 +880,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         specialist,
                         bundle,
                         Some(feed),
-                    )
+                    )?;
+                    if !closed.is_empty() {
+                        row["closed"] = json!(closed);
+                    }
+                    Ok(row)
                 })();
                 if !watch {
                     return result.map(|_| ());

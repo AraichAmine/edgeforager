@@ -430,6 +430,8 @@ fn price(ac: &str, sym: &str, v: &V) -> Result<V> {
     };
     Ok(
         json!({"asset_class":ac,"venue":venue,"symbol":sym,"name":sym,"price":round(price,1e4),"prev_close":round(prev,1e4),"change_pct":round((price-prev)*100./prev,1e3),"range_5d_low":closes.iter().copied().reduce(f64::min).unwrap_or(price),"range_5d_high":closes.iter().copied().reduce(f64::max).unwrap_or(price),"currency":m["currency"],"observed_ts":observed,
+         "us_equity_session":ac=="stocks" && m["exchangeTimezoneName"]=="America/New_York"
+            && matches!(m["instrumentType"].as_str(),Some("EQUITY"|"ETF"|"INDEX")),
          "day_volume":m["regularMarketVolume"].as_u64(),"day_low":m["regularMarketDayLow"].as_f64(),"day_high":m["regularMarketDayHigh"].as_f64()}),
     )
 }
