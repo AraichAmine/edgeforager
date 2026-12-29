@@ -4,6 +4,8 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+- Update the analyst, verifier, WSL image and full EC2 setup to OpenClaw 2026.12.22. On WSL, rerun [the image setup](docs/wsl.md#verify-the-sandbox-and-run) before scanning.
+
 ## 0.6.0 · Draft
 
 ### Added

@@ -106,6 +106,13 @@ fn draft(raw: &V) -> String {
         .join("\n")
 }
 fn check_identity(raw: &V, session: &str, provider: &str, alias: &V) -> Result<()> {
+    // Native session handoffs are outside our tool allowlist. A revised turn
+    // would leave draft() reading only the preliminary answer.
+    ensure!(
+        raw.get("followUpPayloads")
+            .is_none_or(|v| v.is_null() || v.as_array().is_some_and(Vec::is_empty)),
+        "Unexpected OpenClaw follow-up in a single-turn session"
+    );
     let meta = &raw["meta"];
     let identity = &meta["agentMeta"];
     ensure!(
@@ -523,6 +530,19 @@ mod tests {
         assert!(read_frame(&mut &message[..message.len() - 1], 4).is_err());
         assert!(read_frame(&mut &b"chat ????\n"[..], 4).is_err());
     }
+    #[test]
+    fn reject_unverified_follow_up_instead_of_using_the_early_answer() {
+        let mut raw = json!({"meta":{"agentMeta":{"provider":"local","sessionId":"session","model":"alpha"}},
+            "payloads":[{"text":"early answer"}],"followUpPayloads":[]});
+        let check = |v: &V| check_identity(v, "session", "local", &json!("alpha"));
+        assert!(check(&raw).is_ok());
+        assert_eq!(draft(&raw), "early answer");
+        raw["followUpPayloads"] = json!([{"text":"revised answer"}]);
+        assert!(check(&raw).is_err());
+        raw["followUpPayloads"] = json!("malformed");
+        assert!(check(&raw).is_err());
+    }
+
     #[test]
     fn reject_wrong_model_session_provider_fallback_and_abort() {
         let raw = json!({"meta":{"aborted":false,"executionTrace":{"fallbackUsed":false},"agentMeta":{"provider":"local","sessionId":"session","model":"alpha"}}});
