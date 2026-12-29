@@ -2,12 +2,12 @@
 
 [![CI on main](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/weijianzhg/edgeforager/actions/workflows/ci.yml?query=branch%3Amain)
 [![Installer checks](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml/badge.svg)](https://github.com/weijianzhg/edgeforager/actions/workflows/release.yml)
-[![Latest release](https://custom-icon-badges.demolab.com/github/v/release/weijianzhg/edgeforager)](https://github.com/weijianzhg/edgeforager/releases/latest)
+[![Latest release](https://custom-icon-badges.demolab.com/github/v/release/weijianzhg/edgeforager?cacheSeconds=3600)](https://github.com/weijianzhg/edgeforager/releases/latest)
 [![OpenSSF Baseline Level 1](https://www.bestpractices.dev/projects/18868/baseline)](https://www.bestpractices.dev/en/projects/18868/baseline-1)
 
 **Run your own open-source market research desk.** Watch markets, investigate a move and check the evidence on your computer. EdgeForager never places trades.
 
-Built for the [OpenClaw Challenge, Round 2](https://dev.to/challenges/openclaw-2026-12-16) · [Original submission](SUBMISSION-DRAFT.md) · [Hackathon walkthrough](https://youtu.be/MAsgqPBd-dU) · [Review the evidence](docs/reports/README.md#hackathon-evidence)
+[Built for the OpenClaw Challenge, Round 2](SUBMISSION-DRAFT.md)
 
 [Try the offline demo](#try-the-offline-demo) · [Install](#install-and-get-started) · [Contribute](#contribute) · [Docs](docs/getting-started.md) · [Reports](docs/reports/README.md) · [Website](https://tunedtensor.com/edgeforager)
 
@@ -23,11 +23,11 @@ edgeforager demo
 
 Open [the demo](http://127.0.0.1:18896/) and see why a move from **40¢ to 47¢** can trigger an alert while **40¢ to 46¢** stays quiet. The demo runs offline without a model or gateway and sends no alerts. Press Ctrl+C to stop.
 
-**Trying this checkout?** Run `cargo run --locked -- demo` on Linux or Apple silicon with [Rust installed](docs/rust-install.md#ubuntu-build-tools). The first build can download dependencies. Use this route if the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) doesn’t list `demo` in `edgeforager --help`.
+**Trying this checkout?** Run `cargo run --locked -- demo` on Linux or Apple silicon with [Rust installed](docs/rust-install.md#ubuntu-build-tools). The first build can download dependencies.
 
 ## Install and get started
 
-**Windows 11.** If the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) includes `edgeforager-windows.cmd`, download and double-click it. To build from source, extract the source ZIP and double-click `Install.cmd` in its root folder. The [experimental WSL 2 installer](docs/wsl.md) sets up Ubuntu, Docker Engine and OpenShell. Start with the model-free watch or [try Inkling 2 Mini on an RTX Spark](docs/wsl.md#try-inkling-2-mini).
+**Windows 11.** Download `edgeforager-windows.cmd` from the [latest release](https://github.com/weijianzhg/edgeforager/releases/latest) and double-click it. To build from source, extract the source ZIP and double-click `Install.cmd` in its root folder. The [experimental WSL 2 installer](docs/wsl.md) sets up Ubuntu, Docker Engine and OpenShell. Start with the model-free watch or [try Inkling 2 Mini on an RTX Spark](docs/wsl.md#try-inkling-2-mini).
 
 Use Bash or zsh on **Linux x64, Linux ARM64 or Apple silicon**. [Check platform requirements](#native-support). If you’re upgrading from the older quote monitor, [stop it first](docs/desktop.md#upgrading-from-the-older-quote-only-dashboard).
 
