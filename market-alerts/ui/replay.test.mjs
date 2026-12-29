@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { facts } from "../explain.mjs";
 import { start, lastStep, sample, evaluate } from "./monitor.ts";
+import { draft, readNote } from "./record.mjs";
 import recording from "./notes.json" with { type: "json" };
 
 test("recorded explanations match all verified groups throughout the replay", () => {
@@ -30,4 +31,40 @@ test("first scan connects gold and silver with their volume and overlapping pric
     first.windows.map((w) => w.minutes ?? 5).sort((a, b) => a - b),
     [5, 15, 60],
   );
+});
+
+test("recording produces a review draft using only locally computed keys and evidence", async () => {
+  const text = "Gold and silver rose together.";
+  const output = await draft(async () =>
+    Response.json({ choices: [{ message: { content: text } }], model: "foreign", notes: { other: {} } }),
+  );
+  assert.equal(output.model, recording.model);
+  assert.deepEqual(Object.keys(output.notes), Object.keys(recording.notes));
+  for (const [key, note] of Object.entries(output.notes)) {
+    assert.deepEqual(note, { evidence: recording.notes[key].evidence, text });
+    assert.equal(
+      await readNote(Response.json({ choices: [{ message: { content: recording.notes[key].text } }] })),
+      recording.notes[key].text,
+    );
+  }
+});
+
+test("rejects invalid, oversized or unsafe model output before preview", async () => {
+  for (const content of [
+    null,
+    {},
+    42,
+    "",
+    "A\nline.",
+    "A\x1b[2J.",
+    "Price\u202e text.",
+    "<img>.",
+    "A".repeat(281) + ".",
+    "word ".repeat(33) + ".",
+  ]) {
+    await assert.rejects(readNote(Response.json({ choices: [{ message: { content } }] })), /plain-text/);
+  }
+  await assert.rejects(readNote(new Response("x".repeat(65537))), /Oversized/);
+  await assert.rejects(readNote(new Response("{}", { status: 503 })), /failed/);
+  await assert.rejects(readNote(new Response("{")), SyntaxError);
 });
