@@ -7,12 +7,14 @@ Run `edgeforager demo` and open the address it prints. Each launch starts with 2
 ## Switch to live readings
 
 1. Accept both starter watches during `edgeforager setup`. Existing profiles keep their current mandates. To add the new watch manually, run `edgeforager mandates install market-insights` and enable the paused copy under **Mandates**.
-2. With OpenShell connected, run `edgeforager dashboard` and choose **Start research** in **Findings**. The watch requests 22 symbols from Yahoo Finance every five minutes. You can change the schedule or pause each watch separately.
+2. With OpenShell connected, run `edgeforager dashboard` and choose **Start research** in **Findings**. The watch requests 22 symbols from Yahoo Finance every five minutes. Pause or enable each built-in separately. Choose **Make a copy** to change the schedule or feeds on a paused copy.
 3. Choose **Open Market Insights** in Findings or use `edgeforager demo` with the same profile. Select **Live** to view the latest scan. Switch back to **Simulated** at any time. The switch never starts another scan.
 
-The watcher replaces one local snapshot per mandate under `state/market-insights`. It contains up to 24 hours of completed bars. A stopped watcher leaves the last snapshot on disk. The dashboard rejects expired or mismatched snapshots and marks late scans. With multiple enabled Market Insights watches, the demo uses the first one. The link in Findings opens the selected mandate.
+Within one profile, the watcher collects each matching public plan once per turn. The local `state/watch-snapshots.sqlite3` database stores each distinct snapshot once. A Market Insights snapshot contains up to 24 hours of completed bars. Each mandate points to its own last scan. For example, a five-minute watch and an hourly watch can share the 10:00 reading. At 10:05 only the faster watch advances. At 11:00 they can share again.
 
-The browser checks and groups the bars using the same rules as the replay. Live alerts appear in the dashboard with rule summaries. They do not trigger remote notifications or model calls. Live quotes can lag. Keep the data private and use the simulated replay in public recordings.
+A stopped watcher leaves the last snapshot on disk. The dashboard rejects expired or mismatched snapshots and marks late scans. With multiple enabled Market Insights watches, the demo uses the first one. The link in Findings opens the selected mandate.
+
+The browser checks and groups the bars using the same rules as the replay. Live alerts appear in the dashboard with rule summaries. The browser never sends notifications or calls a model. The watcher can send [optional Telegram alerts](../docs/telegram.md#market-insights-delivery). Live quotes can lag. Keep the data private and use the simulated replay in public recordings.
 
 ## Run the scanner separately
 

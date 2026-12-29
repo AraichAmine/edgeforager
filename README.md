@@ -41,7 +41,7 @@ export PATH="$HOME/.local/share/edgeforager:$PATH"
 edgeforager setup
 ```
 
-- **Use both starter watches.** Press Enter twice on a fresh profile. Market Insights checks 22 Yahoo Finance symbols every five minutes. Polymarket and Kalshi checks prediction markets every ten minutes and includes Google News. Scans can make hundreds of public requests. Both watches work without a model. Pause or remove either under **Mandates**.
+- **Use both starter watches.** Press Enter twice on a fresh profile. Market Insights checks 22 Yahoo Finance symbols every five minutes. Polymarket and Kalshi checks prediction markets every ten minutes and includes Google News. Scans can make hundreds of public requests. Both watches work without a model. Under **Mandates**, pause or enable either built-in. Choose **Make a copy** to customize one.
 - **Investigate a question.** Answer `n` at the watch prompt. Pick your markets and [choose a model](docs/desktop.md#run-setup). Try asking “Did CoreWeave fall further than QQQ today?”
 
 Live scans need a working OpenShell gateway on [Linux](docs/getting-started.md#prepare-for-analyst-scans) or [Mac](docs/macos.md#prepare-for-local-scans). On Apple silicon, install `coreutils` with Homebrew. [Check that the gateway can start a sandbox](docs/getting-started.md#check-your-setup) before your first scan.

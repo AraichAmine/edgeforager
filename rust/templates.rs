@@ -291,6 +291,7 @@ pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
     let mut settings = entry.settings()?;
     settings.retention_days = retention_days;
     Ok(mandates::Mandate {
+        built_in: true,
         id: uuid::Uuid::new_v4().simple().to_string(),
         enabled: true,
         question: entry.instructions(),

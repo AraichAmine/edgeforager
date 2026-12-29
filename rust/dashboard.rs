@@ -593,7 +593,7 @@ fn summary(limit: usize, act: V) -> Result<V> {
         .max_by_key(|c| txt(&c["created_utc"]))
         .map(|c| txt(&c["card_id"]));
     Ok(
-        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
+        json!({"activity":act,"lead":lead,"count":cards.len(),"filters":filters,"saved_review":saved_review,"html":html,"readings":readings,"settings":settings,"mandates":mandates,"mandate_checks":checks,"mandate_runs":runs,"market_telegram":crate::market_insights::telegram_enabled(&p["notifications"]),"model":p["active_chat_model"],"alerts":p["notifications"]["mode"],"mandate":p["research_mandate"],"last":last,"quotes":quotes,"dex":dex,"study":swarm,"watch":{"completed":watch["cycles_completed"],"failed":watch["cycles_failed"],"partial":watch["partial_cycles"]},"memory":mem,"resources":resources,"models":models}),
     )
 }
 fn update(path: &str, data: &V) -> Result<V> {

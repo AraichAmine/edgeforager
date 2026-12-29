@@ -322,7 +322,7 @@ fn setup(mut a: Setup) -> Result<()> {
         onboarding::finish(starter, prices_only, model.as_deref(), hosted);
     } else if starter {
         println!(
-            "Enabled {} every 10 minutes and Market Insights every 5 minutes. Preview with edgeforager watch --dry-run. Select Start research on the dashboard, then open Market Insights and choose Live. Edit, pause or delete either watch under Mandates. Main research starts paused.",
+            "Enabled {} every 10 minutes and Market Insights every 5 minutes. Preview with edgeforager watch --dry-run. Select Start research on the dashboard, then open Market Insights and choose Live. Pause or enable either built-in under Mandates. Make a copy to customize it. Main research starts paused.",
             crate::starter::NAME
         );
     } else {

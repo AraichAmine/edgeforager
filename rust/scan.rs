@@ -746,30 +746,48 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
             observation.finish();
             let plan = &observation.plan;
             report["asset_class"] = json!(if multi { "multiple" } else { plan.asset() });
-            for mandate in std::mem::take(&mut observation.mandates) {
+            let mut baselines = crate::snapshots::Batch::default();
+            let due = std::mem::take(&mut observation.mandates);
+            let shared = std::cell::OnceCell::new();
+            for mandate in &due {
                 if crate::stopping() || (watch && crate::control::paused()?) {
                     break;
                 }
 
-                if let Some(m) = &mandate
+                if let Some(m) = mandate
                     && crate::mandates::current(&m.id, &m.revision())?.is_none()
                 {
                     continue;
                 }
                 let local = mandate.as_ref().map(|m| m.for_analysis(p));
                 let scoped = local.as_ref().unwrap_or(p);
-                let newer = mandate.as_ref().and_then(|m| feed.newer(m));
+                // Keep a shared market capture intact. A newer group is consumed next.
+                let newer = mandate
+                    .as_ref()
+                    .filter(|_| !plan.market_insights() && !plan.event_moves())
+                    .and_then(|m| feed.newer(m));
                 let (capture, plan, bundle) = match &newer {
                     Some((n, p, b)) => (*n, p, Ok(b)),
                     None => (count, plan, observation.result.as_ref()),
                 };
                 let result = (|| -> Result<V> {
-                    let mut bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?.clone();
+                    let bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?;
                     if plan.market_insights() {
                         let m = mandate
                             .as_ref()
                             .context("Run Market Insights with the saved mandate schedule")?;
-                        return crate::market_insights::save(m, &bundle);
+                        let snapshot = &bundle["snapshot"];
+                        return shared
+                            .get_or_init(|| {
+                                crate::market_insights::Shared::save(
+                                    &due,
+                                    snapshot,
+                                    watch && decisions::production(&a.strategy),
+                                )
+                            })
+                            .as_ref()
+                            .map_err(|e| anyhow::anyhow!("{e:#}"))?
+                            .report(m, snapshot);
                     }
                     if plan.providers_only() {
                         let mut summary = json!({"provider_snapshot":bundle["snapshot_id"],"feed_errors":bundle["feed_errors"]});
@@ -794,17 +812,18 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         return Ok(summary);
                     }
                     if plan.event_moves() {
-                        if let Some(m) = &mandate
+                        if let Some(m) = mandate
                             && watch
                             && decisions::production(&a.strategy)
                         {
                             let _active = Marker::start(scan_work(scoped, ScanPhase::Prices)).ok();
-                            return decisions::movers::check(m, &bundle);
+                            return decisions::movers::check(m, bundle, &mut baselines);
                         }
                         let summary = json!({"contracts":bundle["prices"].as_object().map(|v|v.len()),"feed_errors":bundle["feed_errors"]});
                         println!("{summary}");
                         return Ok(json!({"event_moves":summary}));
                     }
+                    let mut bundle = bundle.clone();
                     if watch {
                         if let Some(gap) = prices::gap(plan, &bundle, now()) {
                             decisions::settle(&bundle, &a.strategy)?;
@@ -818,7 +837,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         if specialist {
                             cool_before_turn()?;
                         }
-                        if let Some(m) = &mandate
+                        if let Some(m) = mandate
                             && crate::mandates::current(&m.id, &m.revision())?.is_none()
                         {
                             return Ok(json!({"paused":true}));
@@ -830,7 +849,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                             return Ok(gap);
                         }
                     }
-                    if let Some(m) = &mandate
+                    if let Some(m) = mandate
                         && plan.rss.is_empty()
                         && !m.settings.rss.is_empty()
                         && plan.asset() != "crypto"
@@ -910,7 +929,7 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 row["collection_cycle"] = json!(capture);
                 row["mandate_id"] = scoped["mandate_id"].clone();
                 row["asset_class"] = json!(plan.asset());
-                if let Some(m) = &mandate
+                if let Some(m) = mandate
                     && let Err(e) = record_attempt(m, &row, bundle.ok())
                 {
                     eprintln!("Could not save mandate status. {e}");

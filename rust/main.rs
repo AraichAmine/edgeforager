@@ -37,6 +37,8 @@ mod recovery;
 mod research;
 #[cfg(analyst_host)]
 mod scan;
+#[cfg(analyst_host)]
+mod snapshots;
 mod sources;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod starter;

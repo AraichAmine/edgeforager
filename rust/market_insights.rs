@@ -1,9 +1,13 @@
 //! A watch owns its collection schedule. Dashboards read one rolling snapshot
 //! and run the same verification and grouping code used by the offline demo.
-use crate::{digest, mandates::Mandate, now, plan::Plan, read_json, save_json, state};
+use crate::{digest, mandates::Mandate, now, plan::Plan, read_json, snapshots, state};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex},
+};
 
 #[derive(Deserialize, Serialize)]
 struct Bar {
@@ -54,21 +58,66 @@ pub fn capture(plan: &Plan, data: &Value, id: &str) -> Result<Value> {
     }))
 }
 
-fn path(m: &Mandate) -> std::path::PathBuf {
+fn legacy_path(m: &Mandate) -> std::path::PathBuf {
     state()
         .join("market-insights")
         .join(format!("{}.json", digest(&m.id)))
 }
 
-pub fn save(m: &Mandate, bundle: &Value) -> Result<Value> {
-    let snapshot = &bundle["snapshot"];
-    let count = crate::rows(&snapshot["rows"]).len();
-    let requested = crate::rows(&snapshot["universe"]).len();
-    save_json(
-        path(m),
-        &json!({"revision":m.revision(),"snapshot":snapshot}),
-    )?;
-    Ok(json!({"market_insights":{"received":count,"requested":requested}}))
+pub(crate) fn telegram_enabled(n: &Value) -> bool {
+    n["market_insights"]
+        .as_bool()
+        .unwrap_or_else(|| std::env::var("EDGEFORAGER_MARKET_TELEGRAM").as_deref() == Ok("1"))
+}
+
+fn legacy(m: &Mandate) -> Option<Value> {
+    let mut old = read_json(legacy_path(m)).ok()?;
+    (old["revision"] == m.revision()).then(|| old["snapshot"].take())
+}
+
+pub(crate) struct Shared {
+    previous: HashMap<String, Arc<Value>>,
+}
+
+impl Shared {
+    // One commit per successful public capture, regardless of watch count.
+    pub fn save(due: &[Option<Mandate>], snapshot: &Value, notify: bool) -> Result<Self> {
+        let mut cache = snapshots::Batch::default();
+        let mut previous = HashMap::new();
+        let mut active = vec![];
+        let notify = notify && telegram_enabled(&crate::profile()?["notifications"]);
+        for m in due.iter().flatten() {
+            if crate::mandates::current(&m.id, &m.revision())?.is_none() {
+                continue;
+            }
+            if notify && let Some(old) = cache.load(m)?.or_else(|| legacy(m).map(Arc::new)) {
+                previous.insert(m.id.clone(), old);
+            }
+            active.push(m);
+        }
+        snapshots::publish(&active, snapshot)?;
+        for m in active {
+            let _ = std::fs::remove_file(legacy_path(m));
+        }
+        Ok(Self { previous })
+    }
+
+    pub fn report(&self, m: &Mandate, snapshot: &Value) -> Result<Value> {
+        let count = crate::rows(&snapshot["rows"]).len();
+        let requested = crate::rows(&snapshot["universe"]).len();
+        let mut row = json!({"market_insights":{"received":count,"requested":requested}});
+        let max_gap = (m.settings.interval.div_ceil(300) as i64 + 3).min(287);
+        if let Some(previous) = self.previous.get(&m.id)
+            && let Some(t) = previous["end"].as_i64()
+            && (0..=max_gap)
+                .contains(&(snapshot["end"].as_i64().context("Missing market time")? - t))
+            && let Err(e) = crate::decisions::market::notify(m, previous, snapshot, &mut row)
+        {
+            eprintln!("Market notification failed: {e}");
+            row["status"] = json!("Alert delivery incomplete");
+        }
+        Ok(row)
+    }
 }
 
 // Do not initialize a profile, load credentials or take a write lock when
@@ -81,23 +130,33 @@ fn enabled(key: Option<&str>) -> Option<Mandate> {
     })
 }
 
-fn latest(m: &Mandate) -> Value {
+#[derive(Serialize)]
+struct View<'a> {
+    #[serde(flatten)]
+    snapshot: &'a Value,
+    #[serde(rename = "intervalSeconds")]
+    interval: u64,
+}
+
+fn latest(m: &Mandate) -> Result<Vec<u8>> {
     if !crate::control::enabled().unwrap_or(false) {
-        return json!({"status":"paused"});
+        return Ok(serde_json::to_vec(&json!({"status":"paused"}))?);
     }
-    let Ok(mut saved) = read_json(path(m)) else {
-        return json!({"status":"waiting"});
-    };
-    if saved["revision"] != m.revision()
-        || !saved["snapshot"]["end"]
+    // Recheck the pointer on every request. Reuse immutable content across
+    // browser refreshes, even for watches with different scan intervals.
+    static CACHE: LazyLock<Mutex<snapshots::Batch<Value>>> = LazyLock::new(Mutex::default);
+    let saved = CACHE.lock().unwrap_or_else(|e| e.into_inner()).load(m)?;
+    if let Some(snapshot) = saved.or_else(|| legacy(m).map(Arc::new))
+        && snapshot["end"]
             .as_i64()
             .is_some_and(|end| end > now() / 300 - 288 && end <= now() / 300)
     {
-        return json!({"status":"waiting"});
+        return Ok(serde_json::to_vec(&View {
+            snapshot: &snapshot,
+            interval: m.settings.interval,
+        })?);
     }
-    let mut snapshot = saved["snapshot"].take();
-    snapshot["intervalSeconds"] = json!(m.settings.interval);
-    snapshot
+    Ok(serde_json::to_vec(&json!({"status":"waiting"}))?)
 }
 
 // Only the availability bit crosses into simulated mode. Recheck the mandate
@@ -107,7 +166,7 @@ pub fn response(key: Option<&str>, available: bool) -> Result<Vec<u8>> {
     let data = if available {
         json!(watch.is_some())
     } else if let Some(m) = watch {
-        latest(&m)
+        return latest(&m);
     } else {
         json!({"status":"disabled"})
     };
