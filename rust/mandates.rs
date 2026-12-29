@@ -64,10 +64,11 @@ pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
         settings: starter::settings(main.retention_days),
     };
     example.settings.plan("", true)?;
+    let insights = crate::templates::market_starter(main.retention_days)?;
     profile["mandate_enabled"] = json!(false);
     main.save()?;
     save_json(home().join("profile.json"), &profile)?;
-    save_json(home().join("mandates.json"), &json!([example]))
+    save_json(home().join("mandates.json"), &json!([example, insights]))
 }
 
 pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
@@ -106,7 +107,9 @@ pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
     active.peek().is_some()
         && active.all(|m| {
-            m.settings.markets.is_empty() || m.settings.extras.iter().any(|e| e == "event-moves")
+            m.settings.markets.is_empty()
+                || m.settings.extras.iter().any(|e| e == "event-moves")
+                || m.settings.market_insights()
         })
 }
 

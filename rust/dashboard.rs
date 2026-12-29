@@ -378,6 +378,20 @@ fn summary(limit: usize, act: V) -> Result<V> {
                 continue;
             }
         }
+        if m.enabled && m.settings.market_insights() {
+            let run = &runs[&m.id];
+            let status = if let Some(received) = run["market_insights"]["received"].as_u64() {
+                format!("{received} markets with readings · {}", txt(&run["time"]))
+            } else {
+                run["status"]
+                    .as_str()
+                    .unwrap_or("Waiting for the first scan")
+                    .to_owned()
+            };
+            readings.insert(m.id.clone(),json!(format!(r#"<article class="empty"><div><b>{}</b><p>{}</p><a class="report-link" href="/market-insights/{}">Open Market Insights →</a></div></article>"#,
+                html_escape::encode_text(&m.name),html_escape::encode_text(&status),crate::digest(&m.id))));
+            continue;
+        }
         if m.enabled
             && m.settings.extras.iter().any(|e| e == "event-moves")
             && let Some(stats) = runs[&m.id]["event_moves"].as_object()
@@ -861,6 +875,27 @@ fn route(
             json_type,
             serde_json::to_vec(&crate::sources::scheduled::catalogue()?)?,
         ),
+        "/market.css" | "/market.js" => {
+            let (mime, bytes) = crate::demo::asset(path).unwrap();
+            Reply::asset(mime, bytes)
+        }
+        p if p.starts_with("/market-insights/") => Reply::dynamic(
+            "text/html; charset=utf-8",
+            crate::demo::page(true).into_bytes(),
+        ),
+        p if p.starts_with("/api/market-insights/") => {
+            let (key, action) = p
+                .trim_start_matches("/api/market-insights/")
+                .split_once('/')
+                .ok_or_else(|| HttpError::new(404, "Unknown route"))?;
+            if !matches!(action, "available" | "snapshot") {
+                return Err(HttpError::new(404, "Unknown route"));
+            }
+            Reply::dynamic(
+                json_type,
+                crate::market_insights::response(Some(key), action == "available")?,
+            )
+        }
         "/api/summary" => Reply::dynamic(json_type, summary_bytes(limit)?),
         _ => return Err(HttpError::new(404, "Unknown route")),
     })
@@ -948,7 +983,8 @@ fn evidence_preview(data: &V) -> Result<V> {
     let settings = serde_json::from_value(data["settings"].clone())?;
     let mut result = crate::evidence::suggest(q, &settings, &V::Null)?;
     // Opening Settings outside working hours must not wake a managed model.
-    if settings.extras.iter().any(|e| e == "event-moves")
+    if settings.market_insights()
+        || settings.extras.iter().any(|e| e == "event-moves")
         || data["saved"] != true
         || crate::evidence::generic(q)
         || !crate::control::hours::open()?

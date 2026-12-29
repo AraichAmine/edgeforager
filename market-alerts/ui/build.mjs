@@ -17,17 +17,3 @@ await build({
   banner: { js: "/*!\n" + licenses.replace(/[ \t]+$/gm, "") + "\n*/" },
   outfile: out + "market.js",
 });
-await build({
-  entryPoints: ["../run.mjs"],
-  bundle: true,
-  platform: "node",
-  banner: {
-    js: `if(Number(process.versions.node.split(".")[0])<24)throw Error("Live scans need Node 24 or newer.");
-const parent=process.ppid;
-setInterval(()=>{if(process.ppid!==parent)process.exit(0)},1000).unref();`,
-  },
-  format: "esm",
-  target: "node24",
-  minify: true,
-  outfile: out + "scanner.mjs",
-});

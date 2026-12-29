@@ -2,22 +2,17 @@
 
 ## Open the dashboard
 
-Run `edgeforager demo` and open the address it prints. The offline replay covers 22 simulated markets. Each eight seconds advances the clock by five minutes. Choose **Why & evidence** to pause on a group of alerts. The same code verifies and ranks both simulated and live readings. Offline explanations were generated locally and edited for accuracy. The replay requires no setup or external service.
+Run `edgeforager demo` and open the address it prints. Each launch starts with 22 **Simulated** markets. Eight seconds advances the clock by five minutes. Open **Why & evidence** to pause and inspect the readings and a recorded AI explanation. The replay works without setup, a model, Node or internet access.
 
-For real quotes, use an analyst build with Node 24 or newer. Choose one command and press Ctrl+C to stop.
+## Switch to live readings
 
-```sh
-# Five-minute quotes with rule summaries
-edgeforager demo --live
+1. Accept both starter watches during `edgeforager setup`. Existing profiles keep their current mandates. To add the new watch manually, run `edgeforager mandates install market-insights` and enable the paused copy under **Mandates**.
+2. With OpenShell connected, run `edgeforager dashboard` and choose **Start research** in **Findings**. The watch requests 22 symbols from Yahoo Finance every five minutes. You can change the schedule or pause each watch separately.
+3. Choose **Open Market Insights** in Findings or use `edgeforager demo` with the same profile. Select **Live** to view the latest scan. Switch back to **Simulated** at any time. The switch never starts another scan.
 
-# Add a model already serving a local chat completions endpoint
-edgeforager demo --live --model MODEL_NAME --url http://127.0.0.1:18291/v1/chat/completions
+The watcher replaces one local snapshot per mandate under `state/market-insights`. It contains up to 24 hours of completed bars. A stopped watcher leaves the last snapshot on disk. The dashboard rejects expired or mismatched snapshots and marks late scans. With multiple enabled Market Insights watches, the demo uses the first one. The link in Findings opens the selected mandate.
 
-# Follow the enabled state and interval of a saved quotes mandate
-edgeforager demo --live --installed "Market Insights · Five-minute cross-market watch"
-```
-
-Live mode requests market symbols from Yahoo Finance. Quotes may be delayed. Keep the results private and use the simulated replay for public demos. The local server keeps the latest 24-hour snapshot in memory. The model receives qualitative observations after the numerical checks. The dashboard shows rule summaries when no model is configured or a response fails validation. Use `--port 0` for a free loopback port.
+The browser checks and groups the bars using the same rules as the replay. Live alerts appear in the dashboard with rule summaries. They do not trigger remote notifications or model calls. Live quotes can lag. Keep the data private and use the simulated replay in public recordings.
 
 ## Run the scanner separately
 

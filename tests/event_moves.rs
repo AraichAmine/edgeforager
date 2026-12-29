@@ -59,6 +59,8 @@ elif [ "$1" = policy ]; then
   printf '{"status":"effective","sandbox":"%s","policy":{"network_policies":{"public_market_feeds":{}}}}' "$6"
 elif [ "$7" = depth-worker ]; then
   printf '{"request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"collected_ts":%s,"books":%s}' "$8" "$RECEIVED" "$BOOKS"
+elif [ "$7" = public-worker ]; then
+  printf '{"asset_class":"all","request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":22},"collected_ts":%s,"instruments":[{"symbol":"BTC-USD","bars":[{"t":%s,"p":40000}]}]}' "$8" "$NOW" "$((NOW / 300))"
 elif [ "$7" = event-worker ]; then
   printf '{"asset_class":"prediction-markets","request_capture":{"capture_id":"%s","source":"rustls.write_all","request_count":2},"started":%s,"collected_ts":%s,"errors":%s,"prices":%s,"news":%s,"news_coverage":%s}' "$8" "$NOW" "$NOW" "$ERRORS" "$PRICES" "$NEWS" "${COVERAGE:-null}"
 fi
@@ -114,7 +116,15 @@ fi
             "age {age} {o:?}"
         );
         let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-        Ok(serde_json::from_str(log.lines().last().unwrap())?)
+        let rows: Vec<Value> = log
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()?;
+        Ok(rows
+            .into_iter()
+            .rev()
+            .find(|v| v["market_insights"].is_null())
+            .unwrap())
     };
     Ok((tmp, run))
 }
@@ -339,7 +349,7 @@ fn reminders_omit_news_and_market_details() -> Result<()> {
 }
 
 #[test]
-fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
+fn fresh_setup_runs_both_starters_without_a_model() -> Result<()> {
     let (tmp, run) = watcher("instant")?;
     let home = tmp.path().join(".edgeforager");
     for file in ["profile.json", "collection.json"] {
@@ -365,7 +375,18 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
     assert_eq!(second["event_moves"]["delivery"], json!(["local"]));
     assert!(!tmp.path().join("outbox").exists());
     let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-    assert_eq!(log.lines().count(), 2);
+    assert_eq!(log.lines().count(), 4);
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["market_insights"]["received"] == 1)
+            .count(),
+        2
+    );
+    assert_eq!(fs::read_dir(home.join("state/market-insights"))?.count(), 1);
     // Repeated watches must also work on hosts without local model weights.
     let t = chrono::Utc::now().timestamp();
     let result = Command::new(env!("CARGO_BIN_EXE_edgeforager"))
@@ -384,7 +405,15 @@ fn fresh_setup_runs_only_the_starter_with_news() -> Result<()> {
         .output()?;
     assert!(result.status.success(), "{result:?}");
     let log = fs::read_to_string(home.join("state/audit/mandate_runs.jsonl"))?;
-    let last: Value = serde_json::from_str(log.lines().last().unwrap())?;
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    let last = rows
+        .iter()
+        .rev()
+        .find(|row| row["event_moves"].is_object())
+        .unwrap();
     assert_eq!(last["event_moves"]["news_coverage"]["missing"], 5);
     assert_eq!(last["news_failures"], 2);
     Ok(())

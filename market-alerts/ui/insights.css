@@ -270,3 +270,28 @@
 .insights .why h3 { margin: 0 0 6px; }
 .insights .why p { margin: 4px 0 8px; }
 .insights .why small { color: #b8afd9; }
+
+.insights .sourceSwitch {
+  margin-left:auto; display:flex; padding:3px; gap:2px; border:1px solid #393953;
+  background:#111223; border-radius:11px;
+  & button {font-size:13px;font-weight:550;line-height:20px;color:var(--muted);padding:5px 13px;border-radius:7px}
+  & button[aria-pressed=true] {color:#e8e3ff;background:#383254}
+  & button:last-child::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  & button:last-child[aria-pressed=true] {background:#153435;color:var(--mint)}
+}
+.insights .sourceSwitch+time {margin-left:0}
+@media(max-width:810px){
+  .insights header:has(.sourceSwitch) {display:grid;grid-template-columns:1fr auto;gap:6px 10px}
+  .insights header:has(.sourceSwitch) h1 {grid-row:2;grid-column:1;border:0;padding:0;font-size:14px}
+  .insights .sourceSwitch {grid-row:1;grid-column:2}
+  .insights .sourceSwitch+time {grid-row:2;grid-column:2;justify-self:end;font-size:11px;gap:4px;flex-direction:row}
+  .insights .sourceSwitch+time span {font-size:10px}
+}
+@media(max-width:500px){
+  .insights .sourceSwitch button {font-size:12px;padding:3px 8px}
+  .insights .sourceSwitch+time span {display:none}
+}
+@media(max-width:350px){
+  .insights .sourceSwitch button {padding:3px 5px;font-size:11px}
+  .insights header:has(.sourceSwitch) .brand {font-size:14px}
+}

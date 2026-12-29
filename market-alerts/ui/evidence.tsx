@@ -323,7 +323,7 @@ export function Evidence({ detail, close }: { detail: Detail; close: () => void 
             <h3>{local ? "Verification and priority" : "AI review"}</h3>
             <p>
               {local
-                ? "Code recalculates the numbers from the source bars. Priority puts the last 15 minutes first, then orders alerts by age in hours and strength relative to their thresholds. Corroborated price moves get double weight. Each group keeps its highest score. Local AI explains the observations after ranking. If a note is unavailable, you’ll see a rule summary. These checks use one data provider."
+                ? "Code recalculates the numbers from the source bars. Priority puts the last 15 minutes first, then orders alerts by age in hours and strength relative to their thresholds. Corroborated price moves get double weight. Each group keeps its highest score. The dashboard explains each alert from the verified readings without calling a model. These checks use one data provider."
                 : "The same rules as a live scan recompute prices, volume ratios, spreads and correlations from simulated readings, then group and rank the alerts. The explanations were generated locally with Qwen4 35B and edited for accuracy. No model or internet connection is needed for this replay."}
             </p>
             <h3>Trading hours</h3>

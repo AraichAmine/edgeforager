@@ -346,7 +346,7 @@ async function loadFindings(page = 1) {
         roster.length > 1 ? "Latest decision per active mandate · Choose a mandate for history" : "";
     } else if (!data.count) {
       status.textContent = reviews ? "No findings flagged for review." :
-        readings ? "Latest provider readings" : "No findings for this mandate.";
+        readings ? "Latest readings" : "No findings for this mandate.";
     } else {
       status.textContent = (reviews ? "Newest first" : "Complete evidence first, then highest score") +
         (data.pages > 1 ? " · Page " + findingPage + " of " + data.pages : "");
@@ -439,6 +439,7 @@ function initialMandateId() {
 }
 function marketNames(m) {
   const s = m.settings, labels = [];
+  if (s.extras?.includes("market-insights")) labels.push("Market Insights");
   if (s.markets.includes("commodities")) labels.push(...s.commodities);
   if (s.markets.includes("prediction-markets")) {
     if (s.extras?.includes("event-moves")) {
@@ -473,6 +474,14 @@ function renderAlertMandates() {
       }
       const note = document.createElement("small");
       note.textContent = "Provider readings appear in Findings without analyst alerts.";
+      detail.append(note);
+    } else if (m.settings.extras?.includes("market-insights")) {
+      if (m.enabled) {
+        state.textContent = "Dashboard only";
+        state.className = "tag neutral";
+      }
+      const note = document.createElement("small");
+      note.textContent = "Open Market Insights and choose Live to review alerts.";
       detail.append(note);
     } else if (m.settings.extras?.includes("event-moves")) {
       const run = runHealth[m.id], v = run?.event_moves, note = document.createElement("small");
@@ -806,6 +815,7 @@ const feedLabels = {
   fed: "Federal Reserve", markets: "CNBC", jobs: "BLS jobs", cpi: "BLS CPI", hn: "Hacker News",
   releases: "BLS monthly data", macro: "Treasury yields and dollar index",
   "event-news": "Google News · fixed topics on every catalogue scan",
+  "market-insights": "Market Insights · Five-minute bars",
   "event-moves": "Polymarket & Kalshi · Price alerts",
   reference: "Independent spot quotes", books: "Event books and trades", execution: "Base quotes and receipts",
 };

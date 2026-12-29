@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Features and dashboard](features.md) · [FAQ](faq.md) · [Troubleshooting](#troubleshooting)
 
-Start with a Polymarket and Kalshi watch on your own computer. On Windows 11, follow the [experimental WSL 2 instructions](wsl.md). On Linux and [Apple silicon Macs](macos.md), the [standard installer](../README.md#install-and-get-started) provides the complete package. Intel Macs are unsupported. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
+Start with Market Insights and a Polymarket and Kalshi watch on your own computer. On Windows 11, follow the [experimental WSL 2 instructions](wsl.md). On Linux and [Apple silicon Macs](macos.md), the [standard installer](../README.md#install-and-get-started) provides the complete package. Intel Macs are unsupported. Use the PATH command printed by the installer. For a checkout or extracted package, replace `edgeforager` with `./edgeforager` from its root.
 
 | Your environment | Where to start | What to look for |
 |---|---|---|
@@ -20,7 +20,7 @@ For private research, choose a [local model or endpoint](#local-inference) or [A
 
 Use `edgeforager --help` to see the commands in your installed build. For a first look without a gateway, [try the offline demo](../README.md#try-the-offline-demo). Use `edgeforager demo --port 0` for a free local port and open the printed address.
 
-The dashboard replays simulated markets by default. To watch real quotes on your computer, see [live mode and local AI](../market-alerts/README.md).
+The dashboard replays simulated markets by default. To watch real quotes on your computer, see [live mode and the optional standalone scanner](../market-alerts/README.md).
 
 For live research, run `edgeforager doctor` with the same profile and environment you use for scans. It checks the installation, available resources, profile, gateway and relevant model and alert settings. It can query gateway status and the configured local model list. It sends no research prompt, market request or test notification.
 
@@ -37,7 +37,7 @@ edgeforager setup
 edgeforager dashboard
 ```
 
-Press Enter to accept the default watch and again to save. Open the [dashboard](http://127.0.0.1:18895/) and choose **Start research**. Look in **Alerts** after the first scan. The watch can run without installing model weights. [Pair Telegram](telegram.md) if you want phone alerts. For an existing profile, follow the [manual setup instructions](operations.md#prediction-market-price-alerts).
+Press Enter to accept both starter watches and again to save. In [Findings](http://127.0.0.1:18895/), choose **Start research**. Open **Market Insights** and select **Live** for five-minute readings. Look in **Alerts** for the ten-minute Polymarket and Kalshi checks. Both watches work without model weights. For an existing profile, see the [manual setup instructions](operations.md#prediction-market-price-alerts).
 
 ## From live quotes to a research card
 
@@ -139,7 +139,7 @@ export EDGEFORAGER_HOME="$HOME/.edgeforager-demo"
 ./edgeforager collect --dry-run
 ```
 
-Use `collection --dry-run` with proposed changes to see the settings without saving. Use `watch --dry-run` to preview the distinct public plans for enabled mandates, including the starter watch. The preview includes news even if it is not due yet. Use `collect --dry-run` for one collection from Main research, even when that mandate is paused. Once OpenShell is ready, `./edgeforager collect` fetches one live snapshot without running the analyst.
+Use `collection --dry-run` with proposed changes to see the settings without saving. Use `watch --dry-run` to preview the distinct public plans for enabled mandates, including both starter watches. The preview includes news even if it is not due yet. Use `collect --dry-run` for one collection from Main research, even when that mandate is paused. Once OpenShell is ready, `./edgeforager collect` fetches one live snapshot without running the analyst.
 
 | Control | Behavior |
 |---|---|

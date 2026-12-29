@@ -161,9 +161,9 @@ Omit `--cycles 5` to keep scanning until interrupted. One watcher runs per data 
 
 ### Prediction market price alerts
 
-On a fresh profile, Linux `setup` offers an enabled Polymarket and Kalshi mandate with related news every ten minutes. **Start research** runs it. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
+On a fresh analyst profile, `setup` offers two enabled watches. Polymarket and Kalshi checks contracts with related news every ten minutes. [Market Insights](../market-alerts/README.md) collects five-minute bars for 22 symbols. **Start research** runs both. The CLI’s main research mandate starts paused. Use `watch --cycles 1` to sample the enabled roster once. Single-plan commands such as `collect` and `run --live` still use the main collection.
 
-Answer **no** or pass `--no-starter` to skip the example. Unattended setup includes it unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Mandates → Instructions**, select the watch to rename, edit, pause or delete it. Change its interval under **Scan schedule** and related news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
+Answer **no** or pass `--no-starter` to skip both starters. Unattended setup includes them unless you supply a custom collection, question or crypto size/balance. Existing desktop and analyst setups keep their choices. In **Mandates → Instructions**, select the watch to rename, edit, pause or delete it. Change its interval under **Scan schedule** and related news under **Data feeds**. Editing the question leaves the fixed price and liquidity thresholds unchanged.
 
 To add it manually, open **Mandates → Data feeds** for a dedicated mandate. Open **Predictions → Price alerts** and confirm that this preset will replace the other feeds and event IDs when saved. Select **Include related news** if you want article links. Check the public request preview, save and enable the mandate.
 

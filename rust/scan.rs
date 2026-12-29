@@ -685,6 +685,7 @@ fn record_attempt(m: &crate::mandates::Mandate, row: &V, snapshot: Option<&V>) -
         "category",
         "resources",
         "event_moves",
+        "market_insights",
     ] {
         if !row[k].is_null() {
             item[k] = row[k].clone();
@@ -764,6 +765,12 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 };
                 let result = (|| -> Result<V> {
                     let mut bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?.clone();
+                    if plan.market_insights() {
+                        let m = mandate
+                            .as_ref()
+                            .context("Run Market Insights with the saved mandate schedule")?;
+                        return crate::market_insights::save(m, &bundle);
+                    }
                     if plan.providers_only() {
                         let mut summary = json!({"provider_snapshot":bundle["snapshot_id"],"feed_errors":bundle["feed_errors"]});
                         let received = (0..plan.plugins.len())
@@ -861,7 +868,9 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         failed |= row["status"].is_string();
                         ("price_checks", row)
                     }
-                    Ok(row) if row["event_moves"].is_object() => {
+                    Ok(row)
+                        if row["event_moves"].is_object() || row["market_insights"].is_object() =>
+                    {
                         if row["status"].is_string() || row["error"].is_string() {
                             failed = true;
                         } else {

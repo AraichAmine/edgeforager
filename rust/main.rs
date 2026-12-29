@@ -25,6 +25,8 @@ mod insights;
 mod live;
 #[cfg(analyst_host)]
 mod mandates;
+#[cfg(analyst_host)]
+mod market_insights;
 mod movements;
 #[cfg_attr(not(analyst_host), allow(dead_code))]
 mod plan;

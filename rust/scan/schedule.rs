@@ -480,10 +480,11 @@ pub(super) fn produce(
             }
             count += 1;
             let mut observations = vec![];
-            let admission = if requested
-                .iter()
-                .all(|group| group.full.event_moves() || group.full.providers_only())
-            {
+            let admission = if requested.iter().all(|group| {
+                group.full.event_moves()
+                    || group.full.market_insights()
+                    || group.full.providers_only()
+            }) {
                 V::Null
             } else {
                 check_admission(persist)?

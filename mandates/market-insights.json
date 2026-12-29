@@ -10,6 +10,7 @@
   "interval_seconds": 300,
   "feeds": {
     "kind": "quotes",
+    "market_insights": true,
     "stocks": ["NVDA", "AAPL", "MSFT", "LLY", "JNJ", "PFE", "XOM", "CVX", "COP", "JPM", "BAC", "GS"],
     "commodities": ["BTC-USD", "ETH-USD", "SOL-USD", "GC=F", "SI=F", "CL=F", "NG=F", "ZW=F", "ZC=F", "ZS=F"]
   }

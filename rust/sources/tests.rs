@@ -1,5 +1,4 @@
 //! Comprehensive offline unit tests for pure-Rust financial data connectors, history, MCP, and dashboard settings.
-use super::securities::completed_5m;
 use super::*;
 use crate::sources::core::{Http, HttpError, RequestOpts, build_url, check_same_host_redirect};
 use anyhow::{Result, bail};

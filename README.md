@@ -23,7 +23,7 @@ edgeforager demo
 
 Open [the dashboard](http://127.0.0.1:18896/). After eight seconds, gold and silver jump together. Choose **Why & evidence** to see the underlying readings, the three overlapping price windows and a recorded AI explanation. The replay works without a profile, model, gateway or internet connection. Press Ctrl+C to stop.
 
-For personal use with real quotes, run `edgeforager demo --live` with Node 24+ and an analyst build. This requests quotes from Yahoo Finance every five minutes. [Use your own mandate or add a local model](market-alerts/README.md).
+Every launch starts on **Simulated**. With Market Insights enabled, select **Live** to view your own scans. Choose **Start research** under **Findings** in `edgeforager dashboard` to begin collecting real quotes. [How the two modes work](market-alerts/README.md)
 
 **Trying this checkout?** Run `cargo run --locked -- demo` on Linux or Apple silicon with [Rust installed](docs/rust-install.md#ubuntu-build-tools). The first build can download dependencies.
 
@@ -41,7 +41,7 @@ export PATH="$HOME/.local/share/edgeforager:$PATH"
 edgeforager setup
 ```
 
-- **Watch Polymarket and Kalshi.** On a fresh profile, press Enter twice to save a ten-minute watch with local notifications. It needs no model. Each live scan can make hundreds of public requests, including Google News searches.
+- **Use both starter watches.** Press Enter twice on a fresh profile. Market Insights checks 22 Yahoo Finance symbols every five minutes. Polymarket and Kalshi checks prediction markets every ten minutes and includes Google News. Scans can make hundreds of public requests. Both watches work without a model. Pause or remove either under **Mandates**.
 - **Investigate a question.** Answer `n` at the watch prompt. Pick your markets and [choose a model](docs/desktop.md#run-setup). Try asking “Did CoreWeave fall further than QQQ today?”
 
 Live scans need a working OpenShell gateway on [Linux](docs/getting-started.md#prepare-for-analyst-scans) or [Mac](docs/macos.md#prepare-for-local-scans). On Apple silicon, install `coreutils` with Homebrew. [Check that the gateway can start a sandbox](docs/getting-started.md#check-your-setup) before your first scan.

@@ -203,7 +203,8 @@ pub(super) fn review(
 ) -> Result<()> {
     step(3, "Review and save");
     if starter {
-        status("Polymarket and Kalshi every 10 minutes. Main research starts paused.");
+        status("Polymarket and Kalshi every 10 minutes. Market Insights every 5 minutes.");
+        status("Main research starts paused. Manage each watch under Mandates.");
     } else {
         status(&format!(
             "{}  ·  every {} seconds",
@@ -238,7 +239,7 @@ pub(super) fn review(
     }
 }
 
-pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
+pub(super) fn finish(starter: bool, prices_only: bool, model: Option<&str>, hosted: bool) {
     println!(
         "  │
   ╰─ {} {BOLD}Setup complete{RESET}   {} {BOLD}Mo{RESET}  See you in the dashboard!
@@ -258,6 +259,9 @@ pub(super) fn finish(prices_only: bool, model: Option<&str>, hosted: bool) {
     if prices_only {
         println!("  Preview enabled public requests with edgeforager watch --dry-run.");
         println!("  Choose Start research to record the first prices.");
+        if starter {
+            println!("  Open Market Insights under Findings and select Live to see your scans.");
+        }
     }
     println!("  Live scans need a connected OpenShell gateway.");
 }

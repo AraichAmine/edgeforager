@@ -25,6 +25,7 @@ import {
 } from "./monitor";
 import { ObservedPairs, Connections, colour, priceTint, slots, sources } from "./connections";
 import { Evidence, type Detail } from "./evidence";
+import { facts } from "../facts.mjs";
 import recording from "./notes.json";
 import "./insights.css";
 
@@ -150,8 +151,40 @@ function Card({ s, show }: { s: Signal; show: () => void }) {
   );
 }
 
-function useLocalSnapshot(liveByDefault: boolean) {
-  const local = liveByDefault;
+function endpoint(available: boolean) {
+  const path = location.pathname;
+  if (path.startsWith("/market-insights/")) return "/api" + path + (available ? "/available" : "/snapshot");
+  return available ? "/market-available" : "/edgeforager/insights.local.json";
+}
+
+export function Dashboard() {
+  const [live, setLive] = useState(false);
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    if (document.body.dataset.mode !== "watch") return;
+    let active = true;
+    async function refresh() {
+      let enabled = false;
+      try {
+        const res = await fetch(endpoint(true), { cache: "no-store", signal: AbortSignal.timeout(4000) });
+        enabled = res.ok && (await res.json()) === true;
+      } catch {}
+      if (active) setAvailable(enabled);
+    }
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+  // Remount on every switch to isolate timers, evidence, notifications and scan history.
+  return (
+    <MarketView key={live ? "live" : "simulated"} local={live} available={available} switchMode={setLive} />
+  );
+}
+
+function useLocalSnapshot(local: boolean) {
   const [scan, setScan] = useState<Scan | null>(null);
   const [message, setMessage] = useState("");
   const [asOf, setAsOf] = useState(0);
@@ -162,13 +195,28 @@ function useLocalSnapshot(liveByDefault: boolean) {
     let previous: Set<string> | undefined;
     async function read() {
       try {
-        const r = await fetch("/edgeforager/insights.local.json", {
+        const r = await fetch(endpoint(false), {
           cache: "no-store",
           signal: AbortSignal.timeout(8000),
         });
-        if (r.status === 202) return;
+
         if (!r.ok) throw Error();
-        const snapshot: Scan = await r.json();
+        const data = await r.json();
+        if (!active) return;
+        if (["waiting", "paused", "disabled"].includes(data.status)) {
+          setScan(null);
+          previous = undefined;
+          setNewKey("");
+          setMessage(
+            data.status === "waiting"
+              ? "Waiting for the first scan. Choose Start research in EdgeForager’s Findings tab."
+              : data.status === "paused"
+                ? "Research is paused or outside working hours."
+                : "Market Insights is disabled. Enable it under Mandates to resume.",
+          );
+          return;
+        }
+        const snapshot: Scan = data;
         const now = Math.floor(Date.now() / 300000);
         if (
           snapshot.version !== ruleVersion ||
@@ -197,12 +245,16 @@ function useLocalSnapshot(liveByDefault: boolean) {
         snapshot.rows = selected.map((m) => ({
           ...m,
           bars: (snapshot.rows.find((r) => r.id === m.id)?.bars ?? []).filter(
-            (b) => b.t > now - 288 && b.t <= now,
+            (b) =>
+              b.t > now - 288 && b.t <= now && ["Open", "24/7"].includes(session(m.group, b.t - 1).state),
           ),
         }));
         if (active) {
           const result = evaluate(snapshot.rows, snapshot.end);
           snapshot.result = result;
+          snapshot.explanations = Object.fromEntries(
+            result.alerts.map((card) => [card.key, { text: facts(card, snapshot.rows).join(" ") }]),
+          );
           const ids = result.reviews.map((r) => r.key);
           if (previous) {
             const cards = result.alerts;
@@ -213,11 +265,9 @@ function useLocalSnapshot(liveByDefault: boolean) {
           setAsOf(now);
           setScan(snapshot);
           setMessage(
-            snapshot.status === "paused"
-              ? "Market Insights mandate paused"
-              : now - snapshot.end > Math.max(2, snapshot.intervalSeconds / 300 + 1)
-                ? "Scan delayed. Check the times on individual readings."
-                : "",
+            now - snapshot.end > Math.max(2, snapshot.intervalSeconds / 300 + 1)
+              ? "Scan delayed. Check the times on individual readings."
+              : "",
           );
         }
       } catch {
@@ -234,11 +284,19 @@ function useLocalSnapshot(liveByDefault: boolean) {
       clearInterval(timer);
     };
   }, [local]);
-  return { scan, message, asOf, newKey, local };
+  return { scan, message, asOf, newKey };
 }
 
-export function Dashboard({ liveByDefault = false }: { liveByDefault?: boolean }) {
-  const { scan, message, asOf, newKey, local } = useLocalSnapshot(liveByDefault);
+function MarketView({
+  local,
+  available,
+  switchMode,
+}: {
+  local: boolean;
+  available: boolean;
+  switchMode: (live: boolean) => void;
+}) {
+  const { scan, message, asOf, newKey } = useLocalSnapshot(local);
   const [tick, setTick] = useState(start);
   const [newest, setNewest] = useState(false);
   const [page, setPage] = useState(0);
@@ -282,6 +340,9 @@ export function Dashboard({ liveByDefault = false }: { liveByDefault?: boolean }
       intervalSeconds: scan?.intervalSeconds,
       explanation: signal && (scan ? scan.explanations?.[signal.key] : recordedNote(signal.key)),
     });
+  useEffect(() => {
+    if (local && !scan) setDetail(null);
+  }, [local, scan]);
   function advance() {
     setTick((t) => (t === lastStep ? start : t + 1));
     setPage(0);
@@ -305,23 +366,33 @@ export function Dashboard({ liveByDefault = false }: { liveByDefault?: boolean }
           EdgeForager
         </span>
         <h1>Market insights</h1>
+        {(available || local) && (
+          <div className="sourceSwitch" role="group" aria-label="Data source">
+            <button aria-pressed={!local} onClick={() => switchMode(false)}>
+              Simulated
+            </button>
+            <button aria-pressed={local} disabled={!available} onClick={() => switchMode(true)}>
+              Live
+            </button>
+          </div>
+        )}
         {local ? (
           <CurrentTime />
         ) : (
           <time dateTime={new Date(tick * 300000).toISOString()}>
-            <span>Simulated</span>
+            {!available && <span>Simulated</span>}
             {clock(tick)} UTC
           </time>
         )}
       </header>
-      {message && (
+      {message && scan && (
         <p className="notice" role="status">
           {message}
         </p>
       )}
       {local !== false && !scan ? (
         <p className="waiting" role="status">
-          {message ? "Waiting for real readings" : "Loading markets…"}
+          {message || "Loading live readings…"}
         </p>
       ) : (
         <div className="workspace">
@@ -437,7 +508,7 @@ export function Dashboard({ liveByDefault = false }: { liveByDefault?: boolean }
           </footer>
         </div>
       )}
-      {detail && <Evidence detail={detail} close={() => setDetail(null)} />}
+      {detail && (!local || scan) && <Evidence detail={detail} close={() => setDetail(null)} />}
       <div aria-live="polite">
         {notify && (
           <div className="toast" style={colour(latest)}>

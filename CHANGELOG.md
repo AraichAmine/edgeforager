@@ -6,7 +6,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ### Added
 
-- `edgeforager demo` opens the [interactive market dashboard](README.md#try-the-offline-demo) with simulated prices and recorded AI explanations. Use `--live` for a local five-minute watch.
+- Fresh setup offers Market Insights every five minutes alongside the ten-minute Polymarket and Kalshi watch. `edgeforager demo` opens the [simulated dashboard](README.md#try-the-offline-demo). Select **Live** to view readings from your enabled Market Insights mandate.
 
 ### Changed
 

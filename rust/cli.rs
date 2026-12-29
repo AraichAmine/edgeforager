@@ -65,7 +65,7 @@ enum Cmd {
         #[command(subcommand)]
         action: crate::templates::Commands,
     },
-    /// Explore the market dashboard offline or opt in to live quotes
+    /// Explore simulated markets and switch to an enabled Market Insights watch
     Demo(crate::demo::Options),
     /// Check the local analyst installation and explain how to fix problems
     ///

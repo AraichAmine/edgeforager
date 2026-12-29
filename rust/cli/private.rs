@@ -96,7 +96,7 @@ pub(super) enum Config {
 pub(super) struct Setup {
     #[arg(long)]
     non_interactive: bool,
-    /// Skip the Polymarket and Kalshi example on first setup
+    /// Skip both starter watches on first setup
     #[arg(long)]
     no_starter: bool,
     #[arg(long)]
@@ -228,8 +228,10 @@ fn setup(mut a: Setup) -> Result<()> {
         && (a.non_interactive || wizard::watch_prompt()?);
     let mut s = a.collection.base()?;
     a.collection.apply(&mut s)?;
-    let prices_only =
-        starter || s.markets.is_empty() || s.extras.iter().any(|e| e == "event-moves");
+    let prices_only = starter
+        || s.market_insights()
+        || s.markets.is_empty()
+        || s.extras.iter().any(|e| e == "event-moves");
     if !a.non_interactive {
         if !starter {
             onboarding::markets(&mut a, &mut s, &p)?;
@@ -240,7 +242,7 @@ fn setup(mut a: Setup) -> Result<()> {
             p["active_chat_model"] = V::Null;
         }
         if prices_only {
-            wizard::tip("This watch runs without a model. No API key needed.");
+            wizard::tip("Price checks run without a model. No API key needed.");
         } else {
             let preferred = a
                 .model
@@ -317,10 +319,10 @@ fn setup(mut a: Setup) -> Result<()> {
         save_json(path, &p)?;
     }
     if !a.non_interactive {
-        onboarding::finish(prices_only, model.as_deref(), hosted);
+        onboarding::finish(starter, prices_only, model.as_deref(), hosted);
     } else if starter {
         println!(
-            "Enabled {} with Google News every 10 minutes. Preview with edgeforager watch --dry-run. Select Start research on the dashboard. Edit, pause or delete it under Mandates. Main research starts paused.",
+            "Enabled {} every 10 minutes and Market Insights every 5 minutes. Preview with edgeforager watch --dry-run. Select Start research on the dashboard, then open Market Insights and choose Live. Edit, pause or delete either watch under Mandates. Main research starts paused.",
             crate::starter::NAME
         );
     } else {

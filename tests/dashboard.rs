@@ -137,7 +137,11 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     }
 
     let list = roster(&dash)?;
-    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    let insights = &list[2];
+    assert_eq!(insights["enabled"], true);
+    assert_eq!(insights["settings"]["interval"], 300);
+    assert!(dash.get_raw("/market.js")?.status().is_success());
     assert_eq!(list[0]["enabled"], false);
     let starter = &list[1];
     assert_eq!(starter["enabled"], true);
@@ -219,6 +223,14 @@ fn starter_dashboard_serves_assets_and_manages_movement_watch() -> Result<()> {
     dash.post_json(
         "/api/mandates",
         &json!({"action": "delete", "id": id, "revision": paused["revision"]}),
+    )?
+    .error_for_status()?;
+    assert!(run_setup()?.status.success());
+    assert_eq!(roster(&dash)?.as_array().unwrap().len(), 2);
+    assert_eq!(roster(&dash)?[1], *insights);
+    dash.post_json(
+        "/api/mandates",
+        &json!({"action":"delete","id":insights["id"],"revision":insights["revision"]}),
     )?
     .error_for_status()?;
     assert!(run_setup()?.status.success());
