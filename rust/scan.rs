@@ -811,19 +811,20 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         ensure!(watch || received > 0, "Providers unavailable");
                         return Ok(summary);
                     }
+                    if plan.event_moves()
+                        && let Some(m) = mandate
+                        && watch
+                        && decisions::production(&a.strategy)
+                    {
+                        let _active = Marker::start(scan_work(scoped, ScanPhase::Prices)).ok();
+                        return decisions::movers::check(m, bundle, &mut baselines);
+                    }
+                    let mut bundle = bundle.clone();
                     if plan.event_moves() {
-                        if let Some(m) = mandate
-                            && watch
-                            && decisions::production(&a.strategy)
-                        {
-                            let _active = Marker::start(scan_work(scoped, ScanPhase::Prices)).ok();
-                            return decisions::movers::check(m, bundle, &mut baselines);
-                        }
                         let summary = json!({"contracts":bundle["prices"].as_object().map(|v|v.len()),"feed_errors":bundle["feed_errors"]});
                         println!("{summary}");
                         return Ok(json!({"event_moves":summary}));
                     }
-                    let mut bundle = bundle.clone();
                     if watch {
                         if let Some(gap) = prices::gap(plan, &bundle, now()) {
                             decisions::settle(&bundle, &a.strategy)?;
