@@ -18,6 +18,7 @@ Preview validates the template and shows the instructions, schedule, public requ
 | [inflation-surprises](../mandates/inflation-surprises.json) | How did Treasury funds react after an inflation release? | SHY, TLT, BLS CPI releases and the FRED CPI index |
 | [semiconductors](../mandates/semiconductors.json) | Is a stock move shared across chipmakers? | NVDA, AMD and QQQ |
 | [gold-silver](../mandates/gold-silver.json) | Which metal moved further? | Gold and silver futures |
+| [market-insights](../mandates/market-insights.json) | Which 5, 15 or 60-minute moves and hourly correlation changes stand out? | 22 crypto, futures and US equity symbols. Run the [reproducible quote scanner](../market-alerts/README.md) at the mandate interval. It uses completed five-minute bars and optional local explanations. |
 | [base-price-gap](../mandates/base-price-gap.json) | Does a quoted price gap cover costs? | WETH and USDC quotes on Base |
 | [prediction-prices](../mandates/prediction-prices.json) | Which contracts passed the alert rules? | Polymarket and Kalshi prices and depth, without news |
 

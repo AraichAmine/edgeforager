@@ -31,17 +31,17 @@ fn installed_demo_is_offline_and_separate_from_the_live_dashboard() -> Result<()
     common::wait_until(timeout, || client.head(&url).send().is_ok());
     let response = client.get(&url).send()?.error_for_status()?;
     let policy = response.headers()["Content-Security-Policy"].to_str()?;
+    assert!(policy.contains("connect-src 'none'"));
     assert!(policy.contains("default-src 'none'") && !policy.contains("https:"));
     let body = response.text()?;
-    assert!(body.contains("Offline demo") && body.contains("−5.19%"));
-    assert!(body.contains("-0.120816") && body.contains("Silver forecasts"));
+    assert!(body.contains("Market insights") && body.contains("data-mode=\"offline\""));
+
     assert!(!body.contains("PRIVATE SENTINEL") && !body.contains("{{examples}}"));
     for path in [
-        "demo.css",
-        "demo.js",
+        "market.css",
+        "market.js",
         "mo.png",
-        "logo.svg",
-        "style.css",
+        "Mono.woff2",
         "Inter.woff2",
     ] {
         let bytes = client
@@ -60,7 +60,15 @@ fn installed_demo_is_offline_and_separate_from_the_live_dashboard() -> Result<()
             .status(),
         403
     );
-    for path in ["profile.json", "api/summary", "api/profile"] {
+    for path in [
+        "profile.json",
+        "api/summary",
+        "api/profile",
+        "edgeforager/insights.local.json",
+        "scanner.mjs",
+        "demo.js",
+        "demo.css",
+    ] {
         assert_eq!(client.get(format!("{url}/{path}")).send()?.status(), 404);
     }
     assert_eq!(fs::read_dir(&profile)?.count(), 1);

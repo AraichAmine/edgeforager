@@ -20,6 +20,8 @@ For private research, choose a [local model or endpoint](#local-inference) or [A
 
 Use `edgeforager --help` to see the commands in your installed build. For a first look without a gateway, [try the offline demo](../README.md#try-the-offline-demo). Use `edgeforager demo --port 0` for a free local port and open the printed address.
 
+The dashboard replays simulated markets by default. To watch real quotes on your computer, see [live mode and local AI](../market-alerts/README.md).
+
 For live research, run `edgeforager doctor` with the same profile and environment you use for scans. It checks the installation, available resources, profile, gateway and relevant model and alert settings. It can query gateway status and the configured local model list. It sends no research prompt, market request or test notification.
 
 - `edgeforager doctor --json` reports the checks for scripts. A failed check gives a nonzero exit status.

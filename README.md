@@ -11,17 +11,19 @@
 
 [Try the offline demo](#try-the-offline-demo) · [Install](#install-and-get-started) · [Contribute](#contribute) · [Docs](docs/getting-started.md) · [Reports](docs/reports/README.md) · [Website](https://tunedtensor.com/edgeforager)
 
-[![EdgeForager’s offline demo showing a simulated prediction market move and the checks behind an alert](docs/screenshots/offline-demo.png)](#try-the-offline-demo)
+[![Simulated market readings flow into verified EdgeForager alerts for 22 instruments](docs/screenshots/offline-demo.png)](#try-the-offline-demo)
 
 ## Try the offline demo
 
-Explore four examples without setting up a research profile.
+Watch 22 simulated markets. Follow the lines from each price move, volume spike or changing correlation to the alert it triggered.
 
 ```bash
 edgeforager demo
 ```
 
-Open [the demo](http://127.0.0.1:18896/) and see why a move from **40¢ to 47¢** can trigger an alert while **40¢ to 46¢** stays quiet. The demo runs offline without a model or gateway and sends no alerts. Press Ctrl+C to stop.
+Open [the dashboard](http://127.0.0.1:18896/). After eight seconds, gold and silver jump together. Choose **Why & evidence** to see the underlying readings, the three overlapping price windows and a recorded AI explanation. The replay works without a profile, model, gateway or internet connection. Press Ctrl+C to stop.
+
+For personal use with real quotes, run `edgeforager demo --live` with Node 24+ and an analyst build. This requests quotes from Yahoo Finance every five minutes. [Use your own mandate or add a local model](market-alerts/README.md).
 
 **Trying this checkout?** Run `cargo run --locked -- demo` on Linux or Apple silicon with [Rust installed](docs/rust-install.md#ubuntu-build-tools). The first build can download dependencies.
 
@@ -93,13 +95,6 @@ See [what changed](CHANGELOG.md), [what’s next](ROADMAP.md) and [how decisions
 
 The starter watch checks politics, elections, AI and economic contracts every ten minutes without calling a model. Review price moves, liquidity and related headlines in [Alerts](docs/operations.md#prediction-market-price-alerts). You can also receive [Telegram notifications](docs/telegram.md).
 
-<details>
-<summary>Watch a 36-second demo with simulated prices</summary>
-
-https://github.com/user-attachments/assets/6c54886a-1bb8-4ebe-921a-019a301535dc
-
-</details>
-
 ## What would trigger an alert?
 
 Suppose a contract on a June rate cut goes from **40¢ to 47¢** on Polymarket. That’s a **17.5% relative rise**. EdgeForager compares each contract with its previous price on the same venue, then checks for at least $100 available at both the best YES ask and the best NO ask.
@@ -160,7 +155,7 @@ Four minutes later, the analyst sent the [Telegram alert](docs/telegram.md) belo
 
 | Command | What it does |
 |---|---|
-| `edgeforager demo` | Explore examples offline in a separate local dashboard |
+| `edgeforager demo` | Explore the interactive market dashboard offline |
 | `edgeforager doctor` | Check the installation and see suggested fixes |
 | `edgeforager status --json` | Inspect watch activity and saved checks |
 | `edgeforager why --last-scan` | [Explain the latest watch check](docs/history.md) |

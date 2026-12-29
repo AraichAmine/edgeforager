@@ -4,6 +4,10 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+### Added
+
+- `edgeforager demo` opens the [interactive market dashboard](README.md#try-the-offline-demo) with simulated prices and recorded AI explanations. Use `--live` for a local five-minute watch.
+
 ### Changed
 
 - The Agent map shows the active reviewer's position and team size, such as “Verification agent 2 of 3”, even in Working only.
@@ -13,7 +17,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ### Added
 
-- Explore four [offline examples](README.md#try-the-offline-demo) with `edgeforager demo`. Check your setup with `doctor` and preview enabled watches with `watch --dry-run`.
+- Check your setup with `doctor` and preview enabled watches with `watch --dry-run`.
 - Use [`status`, `why`, `history` and `diff`](docs/history.md) to inspect watch health, explain alerts and compare saved decisions.
 - [Preview and install five research templates](docs/mandates.md) or share your own JSON mandate. Installed copies start paused.
 - [Back up, restore or roll back a profile](docs/recovery.md). Recovery checks the backup and creates a separate profile with research stopped and notifications set to local. Backups are unencrypted.

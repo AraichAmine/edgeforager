@@ -48,6 +48,7 @@ const BUILTIN: &[(&str, &[u8])] = catalogue!(
     "base-price-gap",
     "gold-silver",
     "inflation-surprises",
+    "market-insights",
     "prediction-prices",
     "semiconductors"
 );
