@@ -624,6 +624,9 @@ pub fn headlines(b: &V) -> V {
 }
 pub fn summary(b: &V) -> V {
     let mut out = json!({});
+    if b["closed_markets"].is_array() {
+        out["closed_markets"] = b["closed_markets"].clone();
+    }
     for (key, v) in b["supplement"].as_object().into_iter().flatten() {
         let d = &v["data"];
         if key.starts_with("plugin_") || key == "base_rpc_ms" {

@@ -289,7 +289,27 @@ The scheduled local watcher checks memory and temperature before starting work. 
 
 Yahoo Finance can leave the latest daily close blank overnight, including for the QQQ benchmark. When the regular-session quote matches that daily bar, EdgeForager uses its price and original timestamp. The previous close comes from the session metadata or the immediately preceding bar. A missing reference still blocks the comparison.
 
-Scheduled checks with missing, invalid or more than one-hour-old stock, futures or required benchmark prices record insufficient evidence without creating a scored card. The dashboard separates these checks from the last decision with fresh prices. For stock-only mandates, stale closes outside 15:00–20:00 UTC on weekdays, or on weekends, are treated as waiting for the market. This conservative notification window does not account for exchange holidays. Missing quotes and collection failures remain visible. The ledger preserves the failure category and resource measurements when available.
+### Scheduled market closures
+
+The watcher keeps every instrument in the original capture. Before scoring, it removes instruments on a scheduled break or outside their session. Activity lists the excluded symbols. The analyst and verifier see the remaining instruments and the list of closures. A required US benchmark is skipped when all the stock targets are closed. If every market is closed, the watch records **Waiting for market** without creating a decision.
+
+Missing or invalid target quotes still block a scan. An open target must have a price from the current session no more than one hour old. A delayed first quote after a break may therefore hold the scan until trading data arrives. Unknown schedules retain the existing freshness checks. Capture and alert deadlines are unchanged.
+
+The bundled 2026–30 schedule covers US stocks, ETFs and indices identified by the Yahoo New York timezone, grain futures (ZW, ZC and ZS) and energy and metals futures (CL, NG, GC and SI). It includes weekends, holidays, early closes, daylight saving changes and scheduled breaks. It cannot detect unscheduled halts. Cryptocurrency pairs do not use a futures calendar. To refresh the calendar, review the date bounds and run `uv run scripts/market_sessions.py`. The generator uses [pandas_market_calendars 5.7.3](https://github.com/rsheftel/pandas_market_calendars) under the MIT license. The application needs no Python runtime.
+
+### Five-minute price and volume history
+
+```sh
+./edgeforager sources signal yahoo get_history --params '{"symbol":"GC=F","interval":"5m","period":"5d","include_volume":true}'
+./edgeforager warehouse backfill-yahoo --symbols 'GC=F,SI=F' --range 5d --interval 5m
+./edgeforager warehouse query series --instrument 'futures-energy:GC=F' --limit 13
+```
+
+These public history requests send the selected ticker, period and interval to Yahoo Finance. The CLI runs the requests on the host. Scheduled provider actions continue to run inside the collector. Enabling volume reads the same chart response without an additional request.
+
+By default `get_history` returns the existing price history. With `include_volume` enabled, prices and volumes share UTC opening timestamps and `market_time` gives the provider timestamp in Unix seconds. A missing volume has no entry. A reported zero remains zero. Five-minute bars must be aligned and complete according to both clocks. Prices can be delayed. Check for gaps before computing returns or volume baselines. A scheduled history action with volume keeps the latest 25 price timestamps and their available volumes, marking longer histories as truncated.
+
+The warehouse accepts `--range 1d`, `5d` or `1mo` with `--interval 5m`. It records the bar close as `event_ts` and import time as `seen_ts`. A five-minute count appears as `bar_volume` with `interval` set to `5m`. The `volume_24h` field stays empty. A five-minute bar can coexist with a quote or longer bar at the same timestamp. Importing the same five-minute bar again skips it, even across different date ranges. Backfill is a manual operation. A quote-only watch still requests the original public feeds.
 
 ## Integration tests
 

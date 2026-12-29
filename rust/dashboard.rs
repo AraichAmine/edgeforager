@@ -435,7 +435,14 @@ fn summary(limit: usize, act: V) -> Result<V> {
             && let Some(b) = findings::snapshot(&state().join("staged"), card)
             && let Some(gap) = crate::scan::prices::gap(&m.settings.plan("", false)?, &b, now())
         {
-            for k in ["status", "stale", "missing", "oldest_quote", "verdict"] {
+            for k in [
+                "status",
+                "closed",
+                "stale",
+                "missing",
+                "oldest_quote",
+                "verdict",
+            ] {
                 runs[&m.id][k] = gap[k].clone();
             }
         }
