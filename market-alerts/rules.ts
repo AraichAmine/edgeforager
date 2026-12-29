@@ -5,7 +5,7 @@ export type Market = { id: string; group: string; bars: Bar[] };
 export const change = (a: number, b: number) => (b / a - 1) * 100;
 
 export type Bar = { t: number; p: number; volume?: number; spread?: number };
-export const sourceSymbol = (m: Market) =>
+export const sourceSymbol = (m: Pick<Market, "id" | "group">) =>
   m.group === "Crypto"
     ? m.id + "-USD"
     : ["Energy", "Metals", "Agriculture"].includes(m.group)

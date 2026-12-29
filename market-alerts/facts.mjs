@@ -33,7 +33,7 @@ export function facts(card, rows) {
       observations.push(
         peak === windows[0]
           ? "Repeated spikes, with the highest relative volume in the latest window."
-          : "Repeated spikes, now below the earlier peak but still elevated.",
+          : "The latest spike is smaller relative to its prior-hour average than the earlier peak was to its own.",
       );
     if (observations.length === 1) observations.push("An isolated burst does not establish a trend.");
     const series = rows

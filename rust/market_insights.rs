@@ -120,14 +120,28 @@ impl Shared {
     }
 }
 
-// Do not initialize a profile, load credentials or take a write lock when
-// opening the demo. The saved roster is replaced atomically by the dashboard.
+// Use the same retention and revision projection as the watcher, without
+// creating any files or locking the roster. Only a Market Insights primary
+// needs its enable flag, question and name from the profile.
 fn enabled(key: Option<&str>) -> Option<Mandate> {
     std::env::var_os("HOME")?;
-    let list: Vec<Mandate> = crate::read_input_json(crate::home().join("mandates.json")).ok()?;
-    list.into_iter().find(|m| {
-        m.enabled && m.settings.market_insights() && key.is_none_or(|k| digest(&m.id) == k)
-    })
+    let path = crate::home().join("collection.json");
+    let main: crate::plan::Settings = if path.try_exists().ok()? {
+        crate::read_input_json(path).ok()?
+    } else {
+        crate::plan::Settings::defaults().ok()?
+    };
+    let profile = if main.market_insights() {
+        read_json(crate::home().join("profile.json")).ok()?
+    } else {
+        Value::Null
+    };
+    crate::mandates::entries(&profile, main)
+        .ok()?
+        .into_iter()
+        .find(|m| {
+            m.enabled && m.settings.market_insights() && key.is_none_or(|k| digest(&m.id) == k)
+        })
 }
 
 #[derive(Serialize)]

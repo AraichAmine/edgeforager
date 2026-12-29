@@ -86,6 +86,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Prepare Rust toolchain
         run: rustup update stable --no-self-update && rustup default stable
       - name: Check launcher and prerequisites
@@ -104,7 +107,13 @@ jobs:
         run: |
           cargo fmt --all -- --check
           cargo test --locked --all-targets
-          node --test tests/*.test.cjs
+          node --test tests/*.test.cjs market-alerts/*.test.mjs market-alerts/ui/*.test.mjs
+      - name: Verify embedded market dashboard and Telegram rules
+        working-directory: market-alerts/ui
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          git diff --exit-code --stat -- ../../rust/demo/market.js ../../rust/demo/market.css ../../rust/decisions/market-notes.cjs
       - name: Exercise release installer and replay through a symlink
         run: |
           export RUSTUP_HOME="$(rustup show home)"

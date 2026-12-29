@@ -39,8 +39,9 @@ impl Options {
         })?;
         let host = server.server_addr().to_string();
         #[cfg(analyst_host)]
-        let with_watch =
-            std::env::var_os("HOME").is_some() && crate::home().join("mandates.json").is_file();
+        let with_watch = std::env::var_os("HOME").is_some()
+            && (crate::home().join("mandates.json").is_file()
+                || crate::home().join("collection.json").is_file());
         #[cfg(not(analyst_host))]
         let with_watch = false;
         let page = page(with_watch);
@@ -74,8 +75,11 @@ impl Options {
                     snapshot = crate::market_insights::response(
                         None,
                         request.url() == "/market-available",
-                    )?;
-                    (200, "application/json", snapshot.as_slice())
+                    );
+                    match &snapshot {
+                        Ok(bytes) => (200, "application/json", bytes.as_slice()),
+                        Err(_) => (503, "text/plain", b"Snapshot unavailable".as_slice()),
+                    }
                 }
                 #[cfg(not(analyst_host))]
                 unreachable!()

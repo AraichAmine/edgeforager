@@ -469,6 +469,12 @@ fn identical_prices_share_storage_until_a_slower_watch_advances() -> Result<()> 
     );
     let path = home.join("mandates.json");
     let mut list: Vec<Value> = serde_json::from_slice(&fs::read(&path)?)?;
+    // Changing shared retention only updates collection.json. The dashboard
+    // must derive the same revision as the watcher for every saved copy.
+    let collection = home.join("collection.json");
+    let mut settings: Value = serde_json::from_slice(&fs::read(&collection)?)?;
+    settings["retention_days"] = json!(37);
+    fs::write(collection, settings.to_string())?;
     for i in 0..2 {
         for interval in [300, 3600] {
             let mut copy = list[i].clone();

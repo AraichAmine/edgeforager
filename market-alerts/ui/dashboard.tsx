@@ -8,7 +8,7 @@ import {
   alertTime,
   evaluate,
   ruleVersion,
-  sourceSymbol,
+  liveRows,
   newAlert,
   sample,
   change,
@@ -18,7 +18,6 @@ import {
   clock,
   describe,
   session,
-  markets,
   type Market,
   type Scan,
   type Signal,
@@ -228,27 +227,7 @@ function useLocalSnapshot(local: boolean) {
         )
           throw Error();
         // Show missing instruments too. Never substitute simulated prices in a local scan.
-        const selected = snapshot.universe.map((symbol) => {
-          const known = markets.find((m) => sourceSymbol({ ...m, bars: [] }) === symbol);
-          if (known) return known;
-          const crypto = symbol.endsWith("-USD");
-          const id = crypto ? symbol.slice(0, -4) : symbol;
-          return {
-            id,
-            group: crypto ? "Crypto" : "Stocks",
-            name: id,
-            mark: id[0],
-            color: "#86ceff",
-            price: 0,
-          };
-        });
-        snapshot.rows = selected.map((m) => ({
-          ...m,
-          bars: (snapshot.rows.find((r) => r.id === m.id)?.bars ?? []).filter(
-            (b) =>
-              b.t > now - 288 && b.t <= now && ["Open", "24/7"].includes(session(m.group, b.t - 1).state),
-          ),
-        }));
+        snapshot.rows = liveRows(snapshot, now);
         if (active) {
           const result = evaluate(snapshot.rows, snapshot.end);
           snapshot.result = result;

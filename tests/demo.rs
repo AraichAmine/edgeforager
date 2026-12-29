@@ -148,5 +148,28 @@ fn demo_starts_simulated_and_only_serves_the_enabled_watch() -> Result<()> {
     assert_eq!(snapshot()?, json!({"status":"disabled"}));
     fs::write(roster, "[]")?;
     assert_eq!(get("market-available")?, false);
+
+    // A primary watch can also use the market feed. Respect its pause flag.
+    fs::write(
+        home.join("collection.json"),
+        entries[1]["settings"].to_string(),
+    )?;
+    assert_eq!(get("market-available")?, false);
+    let profile = home.join("profile.json");
+    let mut p: Value = serde_json::from_slice(&fs::read(&profile)?)?;
+    p["mandate_enabled"] = json!(true);
+    fs::write(profile, p.to_string())?;
+    assert_eq!(get("market-available")?, true);
+    let db = home.join("state/watch-snapshots.sqlite3");
+    fs::write(&db, b"unreadable database")?;
+    assert_eq!(
+        client
+            .get(format!("{url}/edgeforager/insights.local.json"))
+            .send()?
+            .status(),
+        503
+    );
+    fs::remove_file(db)?;
+    assert_eq!(snapshot()?["status"], "waiting");
     Ok(())
 }

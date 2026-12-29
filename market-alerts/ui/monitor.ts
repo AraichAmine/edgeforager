@@ -1,4 +1,4 @@
-import { largestMove, session, thresholds, type Bar, type Signal } from "../rules.ts";
+import { largestMove, session, sourceSymbol, thresholds, type Bar, type Signal } from "../rules.ts";
 export * from "../rules.ts";
 export const markets = [
   ["Crypto", "BTC", "Bitcoin", 94520, "₿", "#ff9d27"],
@@ -88,6 +88,31 @@ export type Scan = {
   intervalSeconds: number;
   explanations?: Record<string, { model?: string; text: string }>;
 };
+// Keep custom watch symbols, session filters and missing quotes identical
+// in the browser and the watcher's Telegram evaluation.
+export function liveRows(scan: Pick<Scan, "universe" | "rows" | "end">, now = scan.end): Market[] {
+  return scan.universe.map((symbol) => {
+    const known = markets.find((m) => sourceSymbol(m) === symbol);
+    const crypto = symbol.endsWith("-USD");
+    const id = crypto ? symbol.slice(0, -4) : symbol;
+    const market = known ?? {
+      id,
+      group: crypto ? "Crypto" : "Stocks",
+      name: id,
+      mark: id[0],
+      color: "#86ceff",
+      price: 0,
+    };
+    const bars = (scan.rows.find((r) => r.id === market.id)?.bars ?? []).filter(
+      (b) =>
+        b.t > now - 288 &&
+        b.t <= scan.end &&
+        ["Open", "24/7"].includes(session(market.group, b.t - 1).state),
+    );
+    return { ...market, bars };
+  });
+}
+
 export function alertTime(t: number) {
   return (
     new Date(t * 300000).toLocaleDateString("en-GB", {
