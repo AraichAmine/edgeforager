@@ -1,0 +1,7 @@
+{
+  "name": "edgeforager",
+  "private": true,
+  "type": "module",
+  "openclaw": { "extensions": ["./index.mjs"] },
+  "pi": { "extensions": ["./pi.mjs"] }
+}

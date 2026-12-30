@@ -1108,6 +1108,7 @@ fn only_selected_spot_symbols_at_midpoint() -> Result<()> {
     settings.commodities = vec!["GC=F".into(), "CL=F".into()];
     settings.extras = vec!["reference".into(), "macro".into()];
     let mut roster = [crate::mandates::Mandate {
+        agent: None,
         built_in: false,
         id: "m".into(),
         name: "".into(),

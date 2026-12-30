@@ -813,6 +813,11 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                 };
                 let result = (|| -> Result<V> {
                     let bundle = bundle.map_err(|err| anyhow::anyhow!("{err:#}"))?;
+                    if let Some(m) = mandate
+                        && let Some(bps) = m.relative_rule()
+                    {
+                        return crate::templates::agent::compare(plan, bundle, bps, now());
+                    }
                     if plan.market_insights() {
                         let m = mandate
                             .as_ref()
@@ -946,7 +951,9 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                         ("price_checks", row)
                     }
                     Ok(row)
-                        if row["event_moves"].is_object() || row["market_insights"].is_object() =>
+                        if row["comparison"].is_object()
+                            || row["event_moves"].is_object()
+                            || row["market_insights"].is_object() =>
                     {
                         if row["status"].is_string() || row["error"].is_string() {
                             failed = true;
@@ -991,6 +998,13 @@ fn consume(feed: &Feed, p: &V, a: &Watch, specialist: bool, watch: bool) -> Resu
                     && let Err(e) = record_attempt(m, &row, bundle.ok())
                 {
                     eprintln!("Could not save mandate status. {e}");
+                }
+                if let Some(m) = mandate
+                    && m.agent.is_some()
+                    && decisions::production(&a.strategy)
+                    && let Err(e) = crate::templates::agent::record(m, &row, bundle.ok())
+                {
+                    eprintln!("Could not save local agent finding. {e}");
                 }
                 let items = report[field].as_array_mut().unwrap();
                 items.push(row);

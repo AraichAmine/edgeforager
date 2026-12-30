@@ -1,0 +1,15 @@
+{
+  "id": "edgeforager",
+  "name": "EdgeForager",
+  "description": "Give local autonomous research agents a market question and receive their findings in a private OpenClaw conversation.",
+  "contracts": { "tools": ["edgeforager_preview","edgeforager_status"] },
+  "configSchema": {
+    "type": "object", "additionalProperties": false,
+    "required": ["binary","profile","sessionKey"],
+    "properties": {
+      "binary": {"type":"string"},
+      "profile": {"type":"string"},
+      "sessionKey": {"type":"string","pattern":"^agent:[a-z0-9_-]+:edgeforager(-[a-z0-9_-]+)?$"}
+    }
+  }
+}

@@ -156,6 +156,7 @@ pub(crate) fn check(
     let _ = std::fs::remove_file(path);
     stats.as_object_mut().unwrap().remove("moves");
     stats["partial_prices"] = json!(partial);
+    stats["qualified"] = json!(rows(&moves).len());
     stats["sent"] = json!(sent);
     stats["delivery"] = json!(receipts);
     let mut row = json!({"event_moves":stats,"verdict":"PRICE_CHECK"});

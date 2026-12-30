@@ -513,6 +513,10 @@ pub(super) fn produce(
             let mut observations = vec![];
             let admission = if requested.iter().all(|group| {
                 group.full.event_moves()
+                    || group
+                        .mandates
+                        .iter()
+                        .all(|m| m.as_ref().is_some_and(|m| m.relative_rule().is_some()))
                     || group.full.market_insights()
                     || group.full.providers_only()
             }) {
@@ -637,6 +641,7 @@ mod tests {
         let base = Settings::defaults()?;
         let roster = (0..300)
             .map(|i| Mandate {
+                agent: None,
                 built_in: false,
                 id: i.to_string(),
                 name: format!("Study {i}"),
@@ -677,6 +682,7 @@ mod tests {
     #[test]
     fn separate_questions_share_only_identical_public_plans() -> Result<()> {
         let m = Mandate {
+            agent: None,
             built_in: false,
             id: "a".into(),
             name: "Private title".into(),
@@ -787,6 +793,7 @@ mod tests {
         let mut base = Settings::defaults()?;
         base.interval = 300;
         let dex = Mandate {
+            agent: None,
             built_in: false,
             id: "dex".into(),
             name: "Base DEX".into(),
@@ -934,6 +941,7 @@ mod tests {
         let mut comm_settings = Settings::defaults()?;
         comm_settings.markets = vec!["commodities".into()];
         let comm = Mandate {
+            agent: None,
             built_in: false,
             id: "comm".into(),
             name: "Commodities".into(),
@@ -942,6 +950,7 @@ mod tests {
             settings: comm_settings,
         };
         let dex = Mandate {
+            agent: None,
             built_in: false,
             id: "dex".into(),
             name: "Base DEX".into(),
