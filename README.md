@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Run autonomous market research agents on your own computer.</strong><br>
-  <a href="#install-and-get-started">Install</a> · <a href="#try-the-offline-demo">Demo</a> · <a href="#contribute">Contribute</a> · <a href="docs/getting-started.md">Docs</a> · <a href="https://tunedtensor.com/edgeforager">Website</a>
+  <a href="#install-and-get-started">Install</a> · <a href="#try-the-offline-demo">Demo</a> · <a href="#use-with-your-existing-agent">Use with your agent</a> · <a href="#contribute">Contribute</a> · <a href="docs/getting-started.md">Docs</a> · <a href="https://tunedtensor.com/edgeforager">Website</a>
 </p>
 
 <a href="#try-the-offline-demo">
@@ -69,6 +69,30 @@ In [Findings](http://127.0.0.1:18895/), select **Start research**. After the fir
 Clone this repository and follow the build instructions for [Linux](docs/rust-install.md#ubuntu-build-tools) or [Apple silicon](docs/macos.md#install-the-analyst-from-source). Run `./install.sh` from the repository root, then use the PATH line above. On Windows, extract the source ZIP and double-click `Install.cmd`.
 
 To try the demo directly from source on Linux or Apple silicon, run `cargo run --locked -- demo`. The first build may download dependencies.
+
+## Use with your existing agent
+
+Ask OpenClaw, Pi or a LangChain agent to check public market data using EdgeForager’s local MCP server. [Install the CLI](#install-and-get-started) on the agent’s machine. For this check you can skip the dashboard and OpenShell. In Bash or zsh, confirm `edgeforager --version` works, then choose your agent.
+
+**OpenClaw**
+
+```sh
+openclaw mcp add edgeforager --command "$(command -v edgeforager)" --arg sources --arg mcp
+openclaw mcp probe edgeforager
+```
+
+**Pi**
+
+```sh
+pi mcp add edgeforager -- "$(command -v edgeforager)" sources mcp
+pi mcp list
+```
+
+**[LangChain and other MCP clients](docs/sources.md#connect-an-agent)** can start the same server over stdio. Once your client finds the tools, try this question in a fresh session.
+
+> Use EdgeForager to check the US 10-year minus 2-year Treasury spread. Did it widen over the last week and the last 30 days? Show the dates and changes in basis points.
+
+Check the answer against [FRED’s T10Y2Y series](https://fred.stlouisfed.org/series/T10Y2Y). The two periods can point in opposite directions. Providers see public queries and your IP. Your agent can read saved source history in the selected profile, and its model can see tool results. [How to isolate your profile](docs/sources.md#connect-an-agent)
 
 ## Contribute
 

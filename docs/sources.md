@@ -118,7 +118,52 @@ For a live check, run `edgeforager sources smoke --only bis`. To sample every en
 
 ## Connect an agent
 
-Use the [public research skill](../skills/edgeforager-sources/SKILL.md) in a networked agent session, or configure a local Model Context Protocol (MCP) client with the path to your binary.
+For OpenClaw or Pi, follow the [quick setup](../README.md#use-with-your-existing-agent). An agent with shell access can also use the [public research skill](../skills/edgeforager-sources/SKILL.md). Keep the private analyst skill inside its sandbox.
+
+**Choose a profile first.** The MCP server can read locally saved source history. For an agent that should start with empty history, set `EDGEFORAGER_HOME` in the server’s environment to a new, dedicated directory. A fresh profile enables all public providers by default. Check provider settings before sharing results. A separate profile does not restrict other tools that already have filesystem access.
+
+### LangChain
+
+Install [langchain-mcp-adapters](https://docs.langchain.com/oss/python/langchain/mcp) in your Python environment. With `edgeforager` on your PATH, run this example to query FRED before connecting a model. The temporary profile lasts only for this check.
+
+```python
+import asyncio
+import shutil
+import tempfile
+
+from langchain_mcp_adapters.client import MultiServerMCPClient
+
+
+async def main():
+    binary = shutil.which("edgeforager")
+    if not binary:
+        raise SystemExit("Install EdgeForager and add it to PATH first.")
+    with tempfile.TemporaryDirectory() as profile:
+        client = MultiServerMCPClient({
+            "edgeforager": {
+                "transport": "stdio",
+                "command": binary,
+                "args": ["sources", "mcp"],
+                "env": {"EDGEFORAGER_HOME": profile},
+            }
+        })
+        tools = await client.get_tools()
+        signal = next(t for t in tools if t.name == "edgeforager_signal")
+        print(await signal.ainvoke({
+            "provider": "fred",
+            "action": "fred_signal",
+            "params": {"series_id": "T10Y2Y"},
+        }))
+
+
+asyncio.run(main())
+```
+
+Pass `[signal]` as the tools list when creating an agent inside the same context to give it just the signal tool. Compare the observation date and units with [FRED](https://fred.stlouisfed.org/series/T10Y2Y). Multiply a change in percentage points by 100 to get basis points.
+
+### Other MCP clients
+
+Replace the command below with the absolute path printed by `command -v edgeforager` on Linux or macOS. If you want an isolated profile, also add an `env` entry alongside `args`, such as `"env": {"EDGEFORAGER_HOME": "/absolute/path/to/new-profile"}`.
 
 ```json
 {
