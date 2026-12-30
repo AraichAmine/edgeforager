@@ -42,7 +42,12 @@ When the session closes, the watcher can keep collecting on the host. Resume tha
 
 ### OpenClaw
 
-For a second client, set `EDGEFORAGER_HOME` to a separate new directory such as `$HOME/.edgeforager-openclaw` and run `"$EDGEFORAGER_BIN" setup --agent-only`. Reuse the exported adapter directory. Merge the following settings into a **private, single-owner, loopback** gateway. Substitute the actual absolute paths. Preserve your existing plugins, allowlists and tool policy.
+For a second client, set `EDGEFORAGER_HOME` to a separate new directory such as `$HOME/.edgeforager-openclaw` and run `"$EDGEFORAGER_BIN" setup --agent-only`. Choose one way to load the plugin.
+
+- **Bundled adapter.** Reuse the exported adapter directory and the `load.paths` line below.
+- **Native package.** Install the reviewed archive for your EdgeForager version using the instructions below. Omit the `load` line from this example. Remove any earlier EdgeForager adapter path from your configuration, preserving other paths. Keep the `edgeforager` plugin ID even though the package name is scoped.
+
+Merge the following settings into a **private, single-owner, loopback** gateway. Substitute the actual absolute paths. Preserve your existing plugins, allowlists and tool policy.
 
 ```json
 {
@@ -65,6 +70,25 @@ For a second client, set `EDGEFORAGER_HOME` to a separate new directory such as 
 
 Allow the `edgeforager_preview` and `edgeforager_status` tools in your agent's tool policy. Restart the gateway. Open the configured conversation in WebChat or the TUI, for example `openclaw tui --session agent:main:edgeforager`. The gateway service must be able to run its own authenticated local `openclaw gateway call chat.inject`. Delivery appends an assistant message to that session. It does not forward messages to Telegram, WhatsApp or a group. Keep the session key dedicated to this researcher. It remains the destination across transcript resets. Pause before reusing it.
 
+### Test the native package from source
+
+Use the matching EdgeForager checkout and a clean OpenClaw test profile. From the repository root, build and inspect the package before installing. This route uses a local archive and does not require a registry listing.
+
+```sh
+mkdir -p target
+npm pack ./integrations/agents --ignore-scripts --pack-destination ./target
+archive="$PWD/target/weijianzhg-edgeforager-0.8.0.tgz"
+tar -tzf "$archive"
+```
+
+The plugin runs your configured EdgeForager executable and invokes the local OpenClaw CLI to post findings in your private Gateway conversation. For a fresh profile, after reviewing the code and archive, install it disabled. OpenClaw 2026.12.24 requires explicit approval of a local archive and its capabilities. The force option can replace an existing installation.
+
+```sh
+openclaw plugins install --no-enable --force --accept-capabilities "$archive"
+```
+
+Check for the installation confirmation. Configure the binary, profile and session above before enabling and restarting. Run `/ef status` in that session to confirm the plugin responds. The archive includes the adapters only. The analyst, data collection environment and model are separate.
+
 ## Scope and limits
 
 - The adapters expose a preview and a status tool. The user submits control commands separately. The client supplies the conversation identity. A digest selects the local inbox. This separates conversations on a trusted machine. A process with arbitrary shell access under the same OS account can access that user's data. Use trusted sessions and restrict unrelated tools.
@@ -84,3 +108,11 @@ python3 tests/agent_flow.py oc
 ```
 
 The script creates a temporary client home, exports the bundled adapters, asks a real model to draft the plan and submits the confirmation as the test user. A fixture replaces the external OpenShell command and supplies synthetic quotes. The real scheduler first sees a one-point gap, then 2.3 points. The test checks the saved mandate, quiet first scan, alert in the same transcript, follow-up explanation and pause. This exercises the clients and local watcher independently of live data availability. The CLI and model tests require no public post or live messaging account.
+
+To exercise the actual archive instead of the exported adapter, use the archive built above. Supply the matching analyst binary to test a release candidate directly.
+
+```sh
+EF_TEST_PLUGIN="$archive" EF_TEST_BINARY="$(command -v edgeforager)" python3 tests/agent_flow.py oc
+```
+
+The test compares every archive member with this checkout before it installs the package in a fresh temporary profile. It loads the installed plugin without a development path. A missing or modified file fails the test.
