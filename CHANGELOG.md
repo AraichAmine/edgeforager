@@ -8,7 +8,7 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ### Research from your existing agent
 
-- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, then save it paused or start monitoring. Findings return to the same private conversation.
+- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, then save it paused or start monitoring. Findings return to the same private conversation. [Watch the OpenClaw demo with simulated prices](README.md#use-with-your-existing-agent).
 - Check one US stock against QQQ, SPY, DIA or IWM once or on a schedule. The fixed rule measures underperformance since the previous close and skips stale or misaligned quotes.
 - [Try a one-off market question](README.md#use-with-your-existing-agent) with the read-only ClawHub skill or MCP tools, including a [LangChain example](docs/sources.md#langchain). The README release badge now requests a five-minute cache.
 
