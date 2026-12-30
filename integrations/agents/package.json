@@ -1,7 +1,36 @@
 {
-  "name": "edgeforager",
-  "private": true,
+  "name": "@weijianzhg/edgeforager",
   "type": "module",
-  "openclaw": { "extensions": ["./index.mjs"] },
-  "pi": { "extensions": ["./pi.mjs"] }
+  "openclaw": {
+    "extensions": [
+      "./index.mjs"
+    ],
+    "compat": {
+      "pluginApi": "2026.12.24"
+    },
+    "build": {
+      "openclawVersion": "2026.12.24"
+    }
+  },
+  "pi": {
+    "extensions": [
+      "./pi.mjs"
+    ]
+  },
+  "version": "0.8.0",
+  "license": "Apache-2.0",
+  "description": "Monitor a market question locally and receive findings in the same private OpenClaw chat.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weijianzhg/edgeforager.git",
+    "directory": "integrations/agents"
+  },
+  "homepage": "https://github.com/weijianzhg/edgeforager/blob/main/docs/agent-workflows.md",
+  "files": [
+    "index.mjs",
+    "pi.mjs",
+    "desk.mjs",
+    "openclaw.plugin.json",
+    "assets/icon.png"
+  ]
 }

@@ -120,3 +120,37 @@ test("OpenClaw tools and commands are scoped to the configured private conversat
       /private research conversation/,
     );
 });
+
+test("the native plugin tarball includes only the reviewed runtime and assets", () => {
+  const { execFileSync } = require("node:child_process");
+  const { readFileSync } = require("node:fs");
+  const { resolve } = require("node:path");
+  const cwd = resolve(__dirname, "../integrations/agents");
+  const pkg = require("../integrations/agents/package.json");
+  const manifest = require("../integrations/agents/openclaw.plugin.json");
+  assert.equal(pkg.name, "@weijianzhg/" + manifest.id);
+  assert.ok(pkg.openclaw.compat.pluginApi);
+  assert.ok(pkg.openclaw.build.openclawVersion);
+  assert.deepEqual(pkg.openclaw.extensions, ["./index.mjs"]);
+  assert.deepEqual(pkg.pi.extensions, ["./pi.mjs"]);
+  const [archive] = JSON.parse(
+    execFileSync(
+      "npm",
+      ["pack", "--dry-run", "--ignore-scripts", "--offline", "--json"],
+      { cwd, encoding: "utf8" },
+    ),
+  );
+  assert.deepEqual(archive.files.map((f) => f.path).sort(), [
+    "LICENSE",
+    "README.md",
+    "assets/icon.png",
+    "desk.mjs",
+    "index.mjs",
+    "openclaw.plugin.json",
+    "package.json",
+    "pi.mjs",
+  ]);
+  const icon = readFileSync(resolve(cwd, "assets/icon.png"));
+  assert.ok(icon.length <= 512 * 1024);
+  assert.equal(icon.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+});
