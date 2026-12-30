@@ -96,6 +96,9 @@ pub(super) enum Config {
 pub(super) struct Setup {
     #[arg(long)]
     non_interactive: bool,
+    /// Initialize a fresh local profile with all research paused for an agent
+    #[arg(long, conflicts_with_all=["alerts_only","no_starter"])]
+    agent_only: bool,
     /// Skip both starter watches on first setup
     #[arg(long)]
     no_starter: bool,
@@ -182,12 +185,26 @@ fn require_model(id: &str, switching: bool) -> Result<bool> {
 fn setup(mut a: Setup) -> Result<()> {
     let path = home().join("profile.json");
     let existing = path.try_exists()?;
+    if a.agent_only {
+        ensure!(
+            crate::starter::fresh(&home())? && a.channel.as_deref().is_none_or(|c| c == "local"),
+            "Choose a new, empty local profile for --agent-only."
+        );
+        a.no_starter = true;
+        a.non_interactive = true;
+        a.channel = Some("local".into());
+        a.no_decision_model = true;
+    }
     ensure!(existing || !a.alerts_only, "Create a profile first");
     let mut p = if existing {
         profile()?
     } else {
         json!({"owner_name":"trader","active_chat_model":"inkling-2-mini","use_decision_model":false,"active_decision_model":"nemotron-3.5-decision-8b","research_mandate":"Look for credible, cost-adjusted opportunities within my risk limits. Cite the evidence.","portfolio":{"base_currency":"USD","capital_usd":25000.0,"max_position_usd":2500.0,"min_move_pct_for_review":1.5,"order_size_weth":0.07,"min_net_edge_usd":0.01,"holdings":{}},"notifications":{"mode":"local"}})
     };
+    if a.agent_only {
+        p["mandate_enabled"] = json!(false);
+        p["active_chat_model"] = V::Null;
+    }
     ensure!(
         !a.collection.dry_run,
         "Use collection --dry-run to preview changes"
@@ -324,6 +341,12 @@ fn setup(mut a: Setup) -> Result<()> {
     } else {
         s.save()?;
         save_json(path, &p)?;
+    }
+    if a.agent_only {
+        println!(
+            "Local profile ready. No mandates are enabled. Connect your agent to preview a watch."
+        );
+        return Ok(());
     }
     if !a.non_interactive {
         onboarding::finish(starter, prices_only, model.as_deref(), hosted);

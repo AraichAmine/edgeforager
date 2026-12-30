@@ -4,6 +4,11 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+### Research from your existing agent
+
+- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, and receive findings in the same private conversation. The public-data skill remains read-only.
+- Check one US stock against QQQ, SPY, DIA or IWM once or on a schedule. EdgeForager calculates the gap from the previous close, withholds stale comparisons and alerts when underperformance reaches the selected threshold.
+
 ### Security
 
 - Publish signed CycloneDX inventories with releases. Document [support windows,

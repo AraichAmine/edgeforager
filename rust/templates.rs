@@ -1,5 +1,6 @@
 //! An offline catalogue and a narrow import format, separate from the profile
-//! and the internal Settings schema. Only the install command may write.
+//! and the internal Settings schema. Agent writes require explicit commands.
+pub(crate) mod agent;
 use crate::{
     mandates,
     plan::{Benchmark, RSS, Settings},
@@ -17,6 +18,10 @@ use std::{
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Commands {
+    /// Private local agent adapter. Read one JSON request from stdin.
+    Agent,
+    /// Write the bundled Pi extension and OpenClaw plugin to a new directory
+    ExportAgent { directory: PathBuf },
     /// Search bundled templates by name, question, author or feed
     Search {
         query: Option<String>,
@@ -295,6 +300,7 @@ pub(crate) fn market_starter(retention_days: u64) -> Result<mandates::Mandate> {
     let mut settings = entry.settings()?;
     settings.retention_days = retention_days;
     Ok(mandates::Mandate {
+        agent: None,
         built_in: true,
         id: uuid::Uuid::new_v4().simple().to_string(),
         enabled: true,
@@ -382,6 +388,8 @@ fn search(query: String, dir: Option<PathBuf>) -> Result<()> {
 impl Commands {
     pub(crate) fn run(self) -> Result<()> {
         match self {
+            Self::Agent => agent::run(),
+            Self::ExportAgent { directory } => agent::export(&directory),
             Self::Search { query, dir } => search(query.unwrap_or_default(), dir),
             Self::Preview { source, json } => {
                 let entry = read_template(&source)?;

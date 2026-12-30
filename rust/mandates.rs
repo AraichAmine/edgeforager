@@ -12,6 +12,8 @@ pub const PRIMARY: &str = "default";
 pub struct Mandate {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub built_in: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::templates::agent::Binding>,
     pub id: String,
     pub name: String,
     pub enabled: bool,
@@ -19,6 +21,12 @@ pub struct Mandate {
     pub settings: Settings,
 }
 impl Mandate {
+    pub(crate) fn relative_rule(&self) -> Option<i64> {
+        self.agent.as_ref()?.trails_bps
+    }
+    fn model_free(&self) -> bool {
+        self.relative_rule().is_some() || self.settings.model_free()
+    }
     pub fn revision(&self) -> String {
         digest(json!(self).to_string())
     }
@@ -73,6 +81,7 @@ pub fn initialize_starter(mut profile: V, main: &Settings) -> Result<()> {
     let _guard = lock()?;
     ensure!(starter::fresh(&home())?, "Setup changed. Run setup again.");
     let example = Mandate {
+        agent: None,
         built_in: true,
         id: uuid::Uuid::new_v4().simple().to_string(),
         name: starter::NAME.into(),
@@ -107,6 +116,7 @@ pub(crate) fn entries(p: &V, main: Settings) -> Result<Vec<Mandate>> {
     extra.insert(
         0,
         Mandate {
+            agent: None,
             built_in: false,
             id: PRIMARY.into(),
             name: p["mandate_name"].as_str().unwrap_or("Main research").into(),
@@ -128,18 +138,18 @@ pub fn load() -> Result<Vec<Mandate>> {
 }
 pub(crate) fn is_prices_only(roster: &[Mandate]) -> bool {
     let mut active = roster.iter().filter(|m| m.enabled).peekable();
-    active.peek().is_some() && active.all(|m| m.settings.model_free())
+    active.peek().is_some() && active.all(|m| m.model_free())
 }
 
 // Market Insights needs a model for each review, but can record a missing
 // model per mandate without preventing independent price checks from running.
 pub fn requires_model_at_start() -> Result<bool> {
     let roster = load()?;
-    let independent = roster.iter().any(|m| m.enabled && m.settings.model_free());
+    let independent = roster.iter().any(|m| m.enabled && m.model_free());
     Ok(!independent
         || roster
             .iter()
-            .any(|m| m.enabled && !m.settings.model_free() && !m.settings.market_insights()))
+            .any(|m| m.enabled && !m.model_free() && !m.settings.market_insights()))
 }
 
 /// Recheck before starting an enqueued analysis and again before delivery.
@@ -151,6 +161,14 @@ pub fn current(id: &str, revision: &str) -> Result<Option<Mandate>> {
 /// A template supplies a complete feed selection. Reuse the dashboard's
 /// revision check, unique names, provider permissions and atomic roster write.
 pub(crate) fn install_template(name: &str, question: &str, settings: Settings) -> Result<V> {
+    install_bound(name, question, settings, None)
+}
+pub(crate) fn install_bound(
+    name: &str,
+    question: &str,
+    settings: Settings,
+    binding: Option<crate::templates::agent::Binding>,
+) -> Result<V> {
     ensure!(
         home().join("profile.json").is_file(),
         "Run edgeforager setup before installing a mandate."
@@ -161,7 +179,7 @@ pub(crate) fn install_template(name: &str, question: &str, settings: Settings) -
             "action": "create", "from": PRIMARY, "revision": revision,
             "name": name, "question": question
         }),
-        Some(settings),
+        Some((settings, binding)),
     )
 }
 
@@ -169,7 +187,10 @@ pub fn save(data: &V) -> Result<V> {
     save_with_template(data, None)
 }
 
-fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
+fn save_with_template(
+    data: &V,
+    template: Option<(Settings, Option<crate::templates::agent::Binding>)>,
+) -> Result<V> {
     let _guard = lock()?;
     let mut p = profile()?;
     let mut list = entries(&p, Settings::load()?)?;
@@ -186,6 +207,7 @@ fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
         );
         let mut m = source.clone();
         m.built_in = false;
+        m.agent = None;
         m.id = uuid::Uuid::new_v4().simple().to_string();
         m.enabled = false;
         list.push(m);
@@ -202,6 +224,10 @@ fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
         ensure!(
             !list[i].built_in || action == "enable",
             "Built-in mandates can only be paused or enabled. Make a copy to customize one."
+        );
+        ensure!(
+            list[i].agent.is_none() || matches!(action, "enable" | "delete"),
+            "Agent mandates are bound to an approved plan. Pause this one and create a new plan in the original conversation."
         );
         i
     };
@@ -226,7 +252,8 @@ fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
                 !q.is_empty() && q.len() <= 4096,
                 "Write between 1 and 4096 bytes of instructions."
             );
-            if let Some(mut settings) = template {
+            if let Some((mut settings, binding)) = template {
+                list[index].agent = binding;
                 settings.retention_days = list[0].settings.retention_days;
                 settings.plan("", true)?;
                 list[index].settings = settings;
@@ -273,6 +300,14 @@ fn save_with_template(data: &V, template: Option<Settings>) -> Result<V> {
         }
         "enable" => {
             if data["enabled"] == true {
+                if let Some(binding) = &list[index].agent {
+                    ensure!(
+                        !list.iter().enumerate().any(|(i, m)| i != index
+                            && m.enabled
+                            && m.agent.as_ref().is_some_and(|x| x.scope == binding.scope)),
+                        "Pause the existing conversation watch first."
+                    );
+                }
                 crate::sources::scheduled::check_access(&list[index].settings.plugins)?;
             }
             list[index].enabled = data["enabled"]
@@ -323,6 +358,7 @@ mod tests {
         let mut settings = crate::starter::settings(0);
         settings.extras = extras.iter().map(|s| (*s).to_owned()).collect();
         Mandate {
+            agent: None,
             built_in: false,
             id: id.into(),
             name: format!("Mandate {id}"),

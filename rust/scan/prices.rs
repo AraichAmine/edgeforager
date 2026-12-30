@@ -8,6 +8,13 @@ use chrono::{Datelike, Timelike, Utc};
 type Run = (i32, i32, &'static [i32]);
 include!("calendar.rs");
 
+pub(crate) fn us_session(clock: i64) -> Option<i64> {
+    match session("", true, clock) {
+        Session::Open(t) => Some(t),
+        _ => None,
+    }
+}
+
 enum Session {
     Unknown,
     Closed,
