@@ -72,11 +72,9 @@ To try the demo directly from source on Linux or Apple silicon, run `cargo run -
 
 ## Use with your existing agent
 
-Start with a question in OpenClaw, Pi or LangChain. Ask your agent to investigate what changed, show the evidence and explain what would change its conclusion. If the question is worth following, turn it into a [research mandate](docs/mandates.md) for autonomous agents running on your computer.
+https://github.com/user-attachments/assets/6fc1b3a1-fdba-4ec8-86b5-fe268218c2ba
 
-**Keep watching in the same conversation.** Ask “Check NVDA against QQQ every 15 minutes. Tell me here when NVDA trails by two percentage points.” With the [OpenClaw or Pi integration](docs/agent-workflows.md), review the plan, try one check and decide whether to start monitoring. You can ask why an alert fired or pause the watch in that conversation.
-
-**For a one-off check**, use the public data tools. [Install the CLI](#install-and-get-started) on the agent’s machine. For this check you can skip the dashboard and OpenShell. In Bash or zsh, confirm `edgeforager --version` works, then choose your agent.
+[Set up alerts in OpenClaw or Pi](docs/agent-workflows.md) · [Install the CLI for one-off checks](#install-and-get-started)
 
 **OpenClaw** — If your agent can run the CLI, install the [EdgeForager Market Research skill on ClawHub](https://clawhub.ai/weijianzhg/skills/edgeforager-sources) to investigate a question and draft a follow-up mandate. The public skill has no permission to start monitoring.
 
