@@ -4,16 +4,26 @@ This log covers changes that affect users and contributors. Check [GitHub Releas
 
 ## Unreleased
 
+## 0.8.0 · Draft
+
 ### Research from your existing agent
 
-- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, and receive findings in the same private conversation. The public-data skill remains read-only.
-- Check one US stock against QQQ, SPY, DIA or IWM once or on a schedule. EdgeForager calculates the gap from the previous close, withholds stale comparisons and alerts when underperformance reaches the selected threshold.
+- Install the [native OpenClaw plugin](docs/agent-workflows.md#openclaw) as a package or load the adapter from your local EdgeForager installation. Choose one method per Gateway.
+- [Set up a mandate in OpenClaw or Pi](docs/agent-workflows.md), review the sources and frequency, then save it paused or start monitoring. Findings return to the same private conversation. [Watch the OpenClaw demo with simulated prices](README.md#use-with-your-existing-agent).
+- Check one US stock against QQQ, SPY, DIA or IWM once or on a schedule. The fixed rule measures underperformance since the previous close and skips stale or misaligned quotes.
+- [Try a one-off market question](README.md#use-with-your-existing-agent) with the read-only ClawHub skill or MCP tools, including a [LangChain example](docs/sources.md#langchain). The README release badge now requests a five-minute cache.
+
+### Alert review
+
+- Market Insights remembers each mandate’s priorities and recent alerts. A second model pass can edit or suppress a draft. Compare the commentary with the underlying readings in **Why & evidence**.
+- Eligible instant research alerts also use a drafting and review step. Hosted models can incur additional charges.
 
 ### Security
 
-- Publish signed CycloneDX inventories with releases. Document [support windows,
-  credential handling and remediation deadlines](docs/security-policy.md).
-- Run dependency, licence, malware and static checks in CI and before packaging.
+- Verify the attested CycloneDX inventory and match file hashes for the three executables and two Debian packages.
+- Run dependency, licence, known malware and static checks in CI and before packaging. Document [support windows, credential handling and remediation deadlines](docs/security-policy.md).
+
+[Full release notes and upgrade instructions](deploy/release/notes/v0.8.0.md)
 
 ## [0.7.1](https://github.com/weijianzhg/edgeforager/releases/tag/v0.7.1) · 2026-12-30
 

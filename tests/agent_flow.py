@@ -10,6 +10,7 @@ import signal
 import socket
 import subprocess as sp
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -29,7 +30,7 @@ key = os.getenv("EF_TEST_KEY", "local")
 port = int(os.getenv("EF_TEST_PORT", "8090"))
 binary = h / ".local/share/edgeforager/edgeforager"
 binary.parent.mkdir(parents=True)
-shutil.copyfile(root / "target/debug/edgeforager", binary)
+shutil.copyfile(os.getenv("EF_TEST_BINARY", root / "target/debug/edgeforager"), binary)
 binary.chmod(0o700)
 work = h / "work"
 work.mkdir()
@@ -107,7 +108,9 @@ provider = dict(
     models=[dict(id=model, name=model, contextWindow=65536, maxTokens=4096)],
 )
 ext = h / "adapters"
-run(binary, "mandates", "export-agent", str(ext))
+archive = os.getenv("EF_TEST_PLUGIN") if kind == "oc" else None
+if not archive:
+    run(binary, "mandates", "export-agent", str(ext))
 prompt = "I want EdgeForager to monitor NVDA against QQQ every minute using Yahoo Finance. Alert me here when NVDA trails QQQ by at least 2 percentage points since the previous close. Show me the exact start command. Do not start yet."
 follow = "Check the evidence. Why did you alert me? Give both percentage changes and the gap in percentage points. One sentence."
 
@@ -291,6 +294,48 @@ def oc():
     sk = "agent:main:edgeforager"
     provider["apiKey"] = "${LOCAL_EF_TEST_KEY}"
     env["OPENCLAW_GATEWAY_PORT"] = str(port)
+    if archive:
+        # Only in the fresh temporary home, with a locally built, reviewed archive.
+        package = Path(archive).resolve(strict=True)
+        if not package.is_file() or package.suffix != ".tgz":
+            raise ValueError("Expected a local OpenClaw .tgz archive")
+        # Validate the bytes we will install before consenting to capabilities.
+        local = h / "edgeforager.tgz"
+        shutil.copyfile(package, local)
+        source = root / "integrations/agents"
+        expected = {
+            "package/" + path: (source / path).read_bytes()
+            for path in [
+                "package.json",
+                "README.md",
+                "LICENSE",
+                *get(source / "package.json")["files"],
+            ]
+        }
+        with tarfile.open(local, "r:gz") as bundle:
+            for member in bundle:
+                data = expected.pop(member.name, None)
+                if (
+                    data is None
+                    or not member.isfile()
+                    or member.size != len(data)
+                    or bundle.extractfile(member).read() != data
+                ):
+                    raise ValueError(f"Unexpected plugin content: {member.name}")
+        if expected:
+            raise ValueError(f"Incomplete plugin archive: {list(expected)}")
+        run(
+            "openclaw",
+            "plugins",
+            "install",
+            "--no-enable",
+            "--force",
+            "--accept-capabilities",
+            str(local),
+        )
+        installed = h / "oc/.openclaw/extensions/edgeforager"
+        assert (installed / "index.mjs").is_file(), "Plugin installation cancelled"
+        assert get(installed / "package.json")["name"] == "@weijianzhg/edgeforager"
     put(
         h / "oc/.openclaw/openclaw.json",
         dict(
@@ -314,7 +359,7 @@ def oc():
             ),
             plugins=dict(
                 allow=["edgeforager"],
-                load=dict(paths=[str(ext)]),
+                **({} if archive else {"load": {"paths": [str(ext)]}}),
                 entries=dict(
                     edgeforager=dict(
                         enabled=True,
