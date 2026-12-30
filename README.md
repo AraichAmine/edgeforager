@@ -72,9 +72,15 @@ To try the demo directly from source on Linux or Apple silicon, run `cargo run -
 
 ## Use with your existing agent
 
-Ask OpenClaw, Pi or a LangChain agent to check public market data using EdgeForager’s local MCP server. [Install the CLI](#install-and-get-started) on the agent’s machine. For this check you can skip the dashboard and OpenShell. In Bash or zsh, confirm `edgeforager --version` works, then choose your agent.
+Ask OpenClaw, Pi or a LangChain agent to check public market data with EdgeForager. [Install the CLI](#install-and-get-started) on the agent’s machine. For this check you can skip the dashboard and OpenShell. In Bash or zsh, confirm `edgeforager --version` works, then choose your agent.
 
-**OpenClaw**
+**OpenClaw** — If your agent can run the CLI, install the [EdgeForager Market Research skill on ClawHub](https://clawhub.ai/weijianzhg/skills/edgeforager-sources) to give it instructions for checking yields and comparing prediction markets.
+
+```sh
+openclaw skills install @weijianzhg/edgeforager-sources
+```
+
+Alternatively, connect the MCP tools directly.
 
 ```sh
 openclaw mcp add edgeforager --command "$(command -v edgeforager)" --arg sources --arg mcp
@@ -88,11 +94,11 @@ pi mcp add edgeforager -- "$(command -v edgeforager)" sources mcp
 pi mcp list
 ```
 
-**[LangChain and other MCP clients](docs/sources.md#connect-an-agent)** can start the same server over stdio. Once your client finds the tools, try this question in a fresh session.
+**[LangChain and other MCP clients](docs/sources.md#connect-an-agent)** can start the same MCP server over stdio. After connecting your agent, try this question in a fresh session.
 
 > Use EdgeForager to check the US 10-year minus 2-year Treasury spread. Did it widen over the last week and the last 30 days? Show the dates and changes in basis points.
 
-Check the answer against [FRED’s T10Y2Y series](https://fred.stlouisfed.org/series/T10Y2Y). The two periods can point in opposite directions. Providers see public queries and your IP. Your agent can read saved source history in the selected profile, and its model can see tool results. [How to isolate your profile](docs/sources.md#connect-an-agent)
+Check the answer against [FRED’s T10Y2Y series](https://fred.stlouisfed.org/series/T10Y2Y). The two periods can point in opposite directions. Providers see public queries and your IP. The MCP server can read saved source history in the selected profile, and your agent’s model can see tool results. [How to isolate your profile](docs/sources.md#connect-an-agent)
 
 ## Contribute
 
