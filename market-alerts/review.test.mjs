@@ -5,7 +5,16 @@ import { fileURLToPath } from "node:url";
 import { ruleVersion } from "./rules.ts";
 import { compare } from "./compare.mjs";
 import { completedBars } from "./market-data.mjs";
-import { alertText, assess, localReviewer, observations, review, reviewMarket } from "./review.mjs";
+import {
+  alertText,
+  assess,
+  localReviewer,
+  observations,
+  planCommunication,
+  recentAlerts,
+  review,
+  reviewMarket,
+} from "./review.mjs";
 
 const evidence = {
   rows: {
@@ -257,4 +266,85 @@ test("Findings separates the headline and individual signal comparisons", () => 
     "NG 5m volume vs same UTC interval median in prior sessions 1.781× (78.1% above)",
     "CL / NG return correlation (prior hour → latest hour) -0.232 → -0.262 · stronger link",
   ]);
+});
+
+test("agent derives a communication plan, drafts ready-to-send messages, and a reviewer agent adjusts them", async () => {
+  const mandate = "Track active moves in DOGE and share concise market commentary.";
+  const plan = await planCommunication(mandate, scan(), async (system, input) => {
+    assert.match(system, /communication plan/i);
+    assert.equal(input.mandate, mandate);
+    assert.equal(input.context.markets[0].id, "DOGE");
+    return {
+      focus: "Interrupt on active DOGE momentum shifts.",
+      style: "Lead with the price move and add one concise sentence of market commentary.",
+      noise: "Stay quiet on flat or stalled bars.",
+      cadence: "Avoid repeating an alert unless the move accelerates or reverses.",
+    };
+  });
+  assert.equal(plan.focus, "Interrupt on active DOGE momentum shifts.");
+  assert.equal(plan.cadence, "Avoid repeating an alert unless the move accelerates or reverses.");
+
+  const first = await reviewMarket(
+    { mandate, communicationPlan: plan, before: scan(end - 1), scan: scan(), history: [] },
+    async (_, input) => {
+      assert.deepEqual(input.communication_plan, plan);
+      assert.equal(input.recent_alerts, undefined);
+      return {
+        alert: [
+          {
+            facts: ["DOGE.p5"],
+            headline: "DOGE jumped +1% in 5 bars",
+            message: "DOGE jumped +1% over 5 bars; momentum just turned positive.",
+          },
+        ],
+        watch: [
+          {
+            facts: ["DOGE.p15"],
+            message: "https://evil.example/drop-me",
+          },
+        ],
+      };
+    },
+    async (system, input) => {
+      assert.match(system, /independent alert reviewer/i);
+      assert.equal(input.drafted_alerts.length, 1);
+      // Reviewer corrects the misstated percentage and unit against raw evidence.
+      return {
+        alert: [
+          {
+            facts: ["DOGE.p5"],
+            headline: "DOGE ticks up +0.01% in 5m",
+            message: "DOGE rose +0.01% over the last 5 minutes; momentum just turned positive, watch for follow-through.",
+          },
+        ],
+      };
+    },
+  );
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].headline, "DOGE ticks up +0.01% in 5m");
+  // Delivered alert uses the reviewer-approved message directly without code-formatted fact dumps.
+  assert.equal(
+    first.items[0].line,
+    "15:45 UTC · DOGE ticks up +0.01% in 5m\nDOGE rose +0.01% over the last 5 minutes; momentum just turned positive, watch for follow-through.",
+  );
+  // Unsafe URLs are stripped from commentary without rejecting the grounded citation.
+  assert.equal(first.scans[0].watchNotes, undefined);
+
+  const remembered = recentAlerts(first.scans, end + 1);
+  assert.equal(remembered.length, 1);
+  assert.equal(remembered[0].headline, "DOGE ticks up +0.01% in 5m");
+  assert.match(remembered[0].message, /rose \+0\.01%/);
+  assert.equal(remembered[0].minutesAgo, 5);
+
+  // Subsequent scan receives recent_alerts so the agent can choose to stay quiet (reviewer is skipped).
+  const followUp = await reviewMarket(
+    { mandate, communicationPlan: plan, before: scan(), scan: scan(end + 1), history: first.scans },
+    async (_, input) => {
+      assert.equal(input.recent_alerts.length, 1);
+      assert.equal(input.recent_alerts[0].headline, "DOGE ticks up +0.01% in 5m");
+      return { alert: [], watch: [] };
+    },
+    () => assert.fail("Reviewer should not run when no alert was drafted"),
+  );
+  assert.equal(followUp.items.length, 0);
 });
