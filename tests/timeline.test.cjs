@@ -85,6 +85,7 @@ test("an event with no matching session splits an overlap without adding a lane"
   assert.equal(standalone.event, events[1]);
   assert.equal(standalone.lanes, undefined);
   for (const group of [before, after]) {
+    assert.equal(group.event, undefined);
     assert.equal(group.start, 2500);
     assert.equal(group.end, 5000);
     assert.equal(group.lanes.size, 2);
